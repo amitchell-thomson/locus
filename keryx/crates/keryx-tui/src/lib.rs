@@ -195,6 +195,14 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
     let mut last_key = Instant::now();
     let mut terminal = ratatui::try_init().map_err(|e| e.to_string())?;
     let _ = crossterm::execute!(std::io::stdout(), crossterm::event::EnableBracketedPaste);
+    // Drawn only when something on screen changed (27 Nov audit, fix 2): it drew every pass, a
+    // pass every 500 ms (every 16 ms while writing), as aither no longer does. What makes a frame
+    // due: a key or any other terminal event (a resize), the mirror changing, a change or a task's
+    // state coming back, the editor's screen changing, the clock (its minute; its second while a
+    // send counts down) and a new colour scheme (`theme apply`).
+    let mut dirty = true;
+    let mut drawn_palette = 0u64;
+    let mut drawn_clock = i64::MIN;
     let result = (|| -> Result<(), String> {
         let mut stamp = db_stamp(&cfg);
         let mut last_check = Instant::now();
@@ -215,9 +223,20 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
                 let r = ui::writing_rect(&app, full);
                 s.pane.resize(r.height, r.width);
             }
-            terminal
-                .draw(|f| ui::draw_writing(f, &app, session.as_ref().map(|s| &s.pane)))
-                .map_err(|e| e.to_string())?;
+            let clock = app.now.timestamp().div_euclid(if app.hold.is_some() { 1 } else { 60 });
+            dirty |= clock != drawn_clock;
+            dirty |= session.as_ref().is_some_and(|s| s.pane.take_changed());
+            dirty |= locus_theme::palette::poll() != drawn_palette;
+            if dirty {
+                drawn_clock = clock;
+                drawn_palette = locus_theme::palette::generation();
+                // One frame as one update, so a half-written one never shows through.
+                let _ = crossterm::execute!(std::io::stdout(), crossterm::terminal::BeginSynchronizedUpdate);
+                let drawn = terminal.draw(|f| ui::draw_writing(f, &app, session.as_ref().map(|s| &s.pane)));
+                let _ = crossterm::execute!(std::io::stdout(), crossterm::terminal::EndSynchronizedUpdate);
+                drawn.map_err(|e| e.to_string())?;
+                dirty = false;
+            }
             // Your terminal's cursor takes the shape Neovim asks for (block, bar), and your own
             // default again once the editor closes.
             let shape = session.as_ref().map_or(0, |s| s.pane.cursor_shape());
@@ -226,6 +245,7 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
                 cursor_shape = shape;
             }
             if let Some(req) = app.editor_request.take() {
+                dirty = true;
                 match &editor {
                     // Your Neovim in the right pane, the list beside it (X6).
                     Some(ed) => {
@@ -260,16 +280,19 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
                 continue;
             }
             if let Some(how) = session.as_mut().and_then(writing::Session::finished) {
+                dirty = true;
                 session = None;
                 app.writing_finished(how);
                 continue;
             }
             while let Ok(s) = status_done_rx.try_recv() {
                 app.task_status.insert(s.id.clone(), s);
+                dirty = true;
             }
             while let Ok((hid, res, cs)) = done_rx.try_recv() {
                 app.move_applied(&hid, cs);
                 app.background_done(hid, res);
+                dirty = true;
             }
             // keryxd writes the mirror; pick changes up within ~2 s. A send in its hold counts
             // down every second in its thread.
@@ -280,9 +303,11 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
                 if s != stamp {
                     stamp = s;
                     app.reload();
+                    dirty = true;
                 }
                 if sending {
                     app.refresh_hold();
+                    dirty = true;
                 }
                 last_check = Instant::now();
             }
@@ -291,6 +316,7 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
                 if !event::poll(Duration::from_millis(16)).map_err(|e| e.to_string())? {
                     continue;
                 }
+                dirty = true;
                 match event::read().map_err(|e| e.to_string())? {
                     Event::Key(k) if k.kind == KeyEventKind::Press => {
                         last_key = Instant::now();
@@ -316,8 +342,12 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
                 }
                 continue;
             }
-            if event::poll(Duration::from_millis(500)).map_err(|e| e.to_string())?
-                && let Event::Key(k) = event::read().map_err(|e| e.to_string())?
+            if !event::poll(Duration::from_millis(500)).map_err(|e| e.to_string())? {
+                continue;
+            }
+            // Any event can change the screen: a key, a resize.
+            dirty = true;
+            if let Event::Key(k) = event::read().map_err(|e| e.to_string())?
                 && let Some(key) = map_key(k)
             {
                 last_key = Instant::now();
@@ -329,7 +359,10 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
                 }
                 if !app.deferred.is_empty() {
                     // Show "archiving…" first, then talk to keryxd.
-                    terminal.draw(|f| ui::draw(f, &app)).map_err(|e| e.to_string())?;
+                    let _ = crossterm::execute!(std::io::stdout(), crossterm::terminal::BeginSynchronizedUpdate);
+                    let drawn = terminal.draw(|f| ui::draw(f, &app));
+                    let _ = crossterm::execute!(std::io::stdout(), crossterm::terminal::EndSynchronizedUpdate);
+                    drawn.map_err(|e| e.to_string())?;
                     app.run_deferred();
                 }
             }

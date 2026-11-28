@@ -8,13 +8,15 @@
 //! and tests keep Mocha and no snapshot changes with the scheme on the machine running them.
 //!
 //! A new scheme shows without a restart: the file's modification time is checked at most every
-//! 400 ms from inside `c()`, which every frame calls anyway, so the next redraw after `theme
-//! apply` is in the new colours. A missing or unreadable file means Mocha; a name the file does
-//! not give keeps its Mocha value. Nothing here can panic a window.
+//! 400 ms from inside `c()`, so the next redraw after `theme apply` is in the new colours. A
+//! window that draws only when something changed (27 Nov audit, fix 2) asks [`poll`] once a pass
+//! and redraws when the [`generation`] it last drew with is not the current one: that is what
+//! makes a rice switch show in a window nobody is touching. A missing or unreadable file means
+//! Mocha; a name the file does not give keeps its Mocha value. Nothing here can panic a window.
 
 use std::path::PathBuf;
 use std::sync::RwLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::MOCHA;
@@ -22,6 +24,8 @@ use crate::MOCHA;
 static FOLLOW: AtomicBool = AtomicBool::new(false);
 static LOADED: RwLock<Option<Loaded>> = RwLock::new(None);
 static FILE: RwLock<Option<PathBuf>> = RwLock::new(None);
+/// Moves each time the colours are read from the file again.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
 const CHECK_EVERY: Duration = Duration::from_millis(400);
 
 struct Loaded {
@@ -108,6 +112,24 @@ fn refresh(force: bool) {
         checked: now,
         modified,
     });
+    GENERATION.fetch_add(1, Ordering::Release);
+}
+
+/// Which reading of the palette file `c()` draws from now: it moves when a new scheme was read.
+/// A window that drew with an older one should draw again. Taken before a draw, so a change
+/// `c()` notices halfway through a frame still leaves the window owing one more.
+pub fn generation() -> u64 {
+    GENERATION.load(Ordering::Acquire)
+}
+
+/// Look at the palette file (at most every 400 ms, as `c()` does) and say which reading is
+/// current. Cheap enough for every pass of an event loop; does nothing in an app that does not
+/// follow the theme.
+pub fn poll() -> u64 {
+    if FOLLOW.load(Ordering::Relaxed) {
+        refresh(false);
+    }
+    generation()
 }
 
 /// The terminal background every app is transparent over, when no scheme says otherwise:
@@ -157,6 +179,18 @@ mod tests {
                 ("bg".into(), (0x10, 0x14, 0x18))
             ]
         );
+    }
+
+    #[test]
+    fn a_new_reading_moves_the_generation() {
+        let before = generation();
+        refresh(true);
+        assert!(generation() > before, "a reading of the file is a new generation");
+        // Not following: poll never reads the file, so nothing moves.
+        let g = generation();
+        if !FOLLOW.load(Ordering::Relaxed) {
+            assert_eq!(poll(), g);
+        }
     }
 
     #[test]

@@ -474,6 +474,20 @@ fn run(mut app: App) -> Result<()> {
     let mut mouse = false;
     let mut rebuilt = locus_theme::rebuilt::Rebuilt::new();
     let mut reexec = false;
+    // Drawn only when something on screen changed (27 Nov audit, fix 2): it redrew every 250 ms
+    // (40 ms while the chat streamed) whether or not anything had, as aither no longer does.
+    // What makes a frame due: a key or any other terminal event (a resize), a fetch that brought
+    // something new, the chat's words, a note, a request from kairos or keryx, the turning glyph
+    // while one is drawn, the shown minute moving on, and a new colour scheme (`theme apply`).
+    let mut dirty = true;
+    let mut frames = 0u64;
+    let mut drawn_palette = 0u64;
+    let mut drawn_minute = i64::MIN;
+    // While a frame shows a turning glyph: when it next turns, and by how many steps.
+    let mut spin_at: Option<Instant> = None;
+    let mut spin_steps = 1u64;
+    let mut queue_seen = None;
+    let mut sessions_seen: Option<Vec<locus_tui::live::Live>> = None;
     let result = (|| -> Result<()> {
         while !app.quit {
             // A rebuilt binary takes over in place, once nothing is being typed (cleanup C7).
@@ -492,9 +506,10 @@ fn run(mut app: App) -> Result<()> {
             if std::mem::take(&mut app.refresh_requested) {
                 wake.fetch_add(1, Ordering::Relaxed);
             }
-            app.chat.pump();
+            dirty |= app.chat.pump();
             if let Some(n) = app.chat.fact_note.take() {
                 app.note = Some(n);
+                dirty = true;
             }
             // Refreshes rebuild the approve list; the cursor and an open picker follow their
             // items, not their positions (16 Nov).
@@ -513,9 +528,26 @@ fn run(mut app: App) -> Result<()> {
             }
             if let Some(n) = app.mail_queue.as_ref().and_then(|q| q.take_note()) {
                 app.note = Some(n);
+                dirty = true;
             }
+            // Approve counts the decisions still on their way and those refused.
+            let queue = app.mail_queue.as_ref().map(|q| (q.waiting(), q.failed_total()));
+            dirty |= queue != queue_seen;
+            queue_seen = queue;
             while let Ok(msg) = live_rx.try_recv() {
                 refreshed |= matches!(msg, Live::Facts(_) | Live::Learning(Ok(_)));
+                // The sessions come every 5 s and are mostly the same as last time: only a change,
+                // or the minute's commits and careers, makes a frame due (the clock is below).
+                dirty |= match &msg {
+                    Live::Projects(sessions, commits, careers) => {
+                        let new = sessions_seen.as_ref() != Some(sessions);
+                        if new {
+                            sessions_seen = Some(sessions.clone());
+                        }
+                        new || commits.is_some() || careers.is_some()
+                    }
+                    _ => true,
+                };
                 apply_live(&mut app, msg);
             }
             if let Ok((mut proposals, previews, need)) = mail_rx.try_recv() {
@@ -531,8 +563,10 @@ fn run(mut app: App) -> Result<()> {
             }
             if refreshed {
                 locus_tui::ui::approve::settle(&mut app, anchor);
+                dirty = true;
             }
             if let Some(req) = inbox.poll() {
+                dirty = true;
                 app.home();
                 // A screen by name: the calendar's `A`, `T`, `P` and `L`, keryx's `A` (cleanup C4).
                 if let Some(s) = ScreenId::from_name(&req) {
@@ -549,13 +583,50 @@ fn run(mut app: App) -> Result<()> {
                     app.open_item(&req);
                 }
             }
-            app.frame = app.frame.wrapping_add(1);
-            let t = Instant::now();
-            terminal.draw(|f| ui::draw(f, &app))?;
-            slowest = slowest.max(t.elapsed());
-            first_frame.get_or_insert_with(|| started.elapsed());
-            // Faster while the chat streams, so its words arrive as they are written.
-            let wait = if app.chat.busy.is_some() { 40 } else { 250 };
+            // The turning glyph moves a step every 250 ms (40 ms while the chat streams), as it
+            // did when every pass drew, and a frame is drawn only when a glyph on screen turns.
+            let step = Duration::from_millis(if app.chat.busy.is_some() { 40 } else { 250 });
+            if spin_at.is_some_and(|t| Instant::now() >= t) {
+                app.frame = app.frame.wrapping_add(spin_steps);
+                spin_at = None;
+                dirty = true;
+            }
+            // Times on screen are minutes of the screen's clock, which the live data moves on.
+            let minute = app.fixtures.manifest.now.timestamp().div_euclid(60);
+            dirty |= minute != drawn_minute;
+            // `theme apply` wrote a new scheme: one frame in its colours.
+            dirty |= locus_theme::palette::poll() != drawn_palette;
+            if dirty {
+                drawn_minute = minute;
+                drawn_palette = locus_theme::palette::generation();
+                let _ = locus_tui::ui::widgets::take_spun();
+                let t = Instant::now();
+                // One frame as one update: the terminal shows it whole or not at all, so a
+                // half-written frame never shows through the transparent background.
+                ratatui::crossterm::execute!(std::io::stdout(), ratatui::crossterm::terminal::BeginSynchronizedUpdate)?;
+                let drawn = terminal.draw(|f| ui::draw(f, &app));
+                ratatui::crossterm::execute!(std::io::stdout(), ratatui::crossterm::terminal::EndSynchronizedUpdate)?;
+                drawn?;
+                slowest = slowest.max(t.elapsed());
+                first_frame.get_or_insert_with(|| started.elapsed());
+                frames += 1;
+                dirty = false;
+                // A frame drawn for a key keeps the turn already due, so typing cannot hold it.
+                match locus_tui::ui::widgets::take_spun() {
+                    Some(n) => {
+                        spin_steps = n;
+                        let n = u32::try_from(n).unwrap_or(2);
+                        spin_at.get_or_insert_with(|| Instant::now() + step * n);
+                    }
+                    None => spin_at = None,
+                }
+            }
+            // Faster while the chat streams, so its words arrive as they are written; never past
+            // the glyph's next turn.
+            let mut wait = step;
+            if let Some(t) = spin_at {
+                wait = wait.min(t.saturating_duration_since(Instant::now()));
+            }
             // The mouse wheel scrolls the chat (9 Nov). It is taken only while the chat is open:
             // everywhere else the mouse stays tmux's and the terminal's, so selecting text works
             // as it always did.
@@ -568,7 +639,9 @@ fn run(mut app: App) -> Result<()> {
                     ratatui::crossterm::execute!(std::io::stdout(), event::DisableMouseCapture)?;
                 }
             }
-            if event::poll(Duration::from_millis(wait))? {
+            if event::poll(wait)? {
+                // Any event can change the screen: a key, the mouse in the chat, a resize.
+                dirty = true;
                 match event::read()? {
                     Event::Key(k) if k.kind == KeyEventKind::Press => app.on_key(k),
                     Event::Mouse(m) if app.screen() == ScreenId::Chat => match m.kind {
@@ -593,9 +666,10 @@ fn run(mut app: App) -> Result<()> {
     }
     if let Some(ff) = first_frame {
         eprintln!(
-            "locus-tui: first frame {:.1} ms · slowest frame {:.1} ms",
+            "locus-tui: first frame {:.1} ms · slowest frame {:.1} ms · {frames} frames in {:.0} s",
             ff.as_secs_f64() * 1000.0,
-            slowest.as_secs_f64() * 1000.0
+            slowest.as_secs_f64() * 1000.0,
+            started.elapsed().as_secs_f64()
         );
     }
     result

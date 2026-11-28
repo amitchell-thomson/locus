@@ -71,11 +71,25 @@ pub fn bar(frac: f32, width: usize, mark: Option<f32>, fill: Color) -> Vec<Span<
     spans
 }
 
+/// Set by [`spin`]: how many steps of `frame` until a glyph drawn since the last
+/// [`take_spun`] turns (`u64::MAX`: none was drawn). The window draws only when something
+/// changed (27 Nov audit, fix 2), so it uses this to draw again exactly when the glyph turns.
+static SPUN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
+
+/// Steps of `frame` until a turning glyph drawn since the last call turns; `None` when no frame
+/// drew one.
+pub fn take_spun() -> Option<u64> {
+    let n = SPUN.swap(u64::MAX, std::sync::atomic::Ordering::Relaxed);
+    (n != u64::MAX).then_some(n)
+}
+
 /// The running glyph, turning: md-sync and md-autorenew are the same two arrows a quarter turn
 /// apart, so alternating them reads as rotation (round 1b: "flipping between two rotation
 /// glyphs in different degrees of rotation", not a colour change). Frame 0 is md-sync, the
 /// D.2 glyph, so `--dump` and the legend agree.
 pub fn spin(frame: u64) -> &'static str {
+    // It turns when frame / 2 next changes: in two steps from an even frame, one from an odd.
+    SPUN.fetch_min(2 - frame % 2, std::sync::atomic::Ordering::Relaxed);
     if (frame / 2).is_multiple_of(2) {
         locus_theme::glyph::WORKING
     } else {

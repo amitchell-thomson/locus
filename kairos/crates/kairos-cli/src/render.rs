@@ -189,6 +189,8 @@ pub struct JsonEvent {
     pub recurring: bool,
     pub tentative: bool,
     pub transparent: bool,
+    /// He said he is not going (the TUI's toggle); kosmos's home draws it as a ghost.
+    pub not_going: bool,
     pub colour: String,
     pub duplicates: Vec<JsonDup>,
 }
@@ -231,6 +233,7 @@ pub fn json_event(cfg: &Config, c: &Cluster, tz: Tz) -> JsonEvent {
         recurring: i.recurring,
         tentative: i.tentative,
         transparent: i.transparent,
+        not_going: i.meta.not_going,
         colour: colour_of(cfg, i).hex(),
         duplicates: c
             .others

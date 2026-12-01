@@ -78,7 +78,7 @@ impl PromptKind {
             PromptKind::Remaining { .. } => "how much is left? (e.g. 3h, 0 = finished)",
             PromptKind::LogWork { .. } => "log work — how long, ending now? (e.g. 40m)",
             PromptKind::MoveDeadline { .. } => "due (when, e.g. fri 17:00)",
-            PromptKind::MoreTime { .. } => "more time before it's due? (e.g. 2h)",
+            PromptKind::MoreTime { .. } => "more time? 2h (planned for you) or tomorrow 9:00 2h (there)",
         }
     }
 }
@@ -1391,6 +1391,59 @@ impl App {
         }
     }
 
+    /// `a` given a time, not just a length: a work block for the ⚑'s task placed where he says
+    /// (26 Nov 2026: 3 h of B2 left and no block tomorrow morning). "tomorrow 9:00" lasts as long
+    /// as what is left, at most 2 h; "tomorrow 9:00 2h" says how long. Pinned, so the planner
+    /// keeps it; a finished task, or one with less left than the block, gets that time back.
+    fn place_block(&mut self, kind: PromptKind, buf: String) {
+        let PromptKind::MoreTime { task_id, title } = &kind else {
+            return;
+        };
+        let open = self.tasks.iter().find(|t| t.id == *task_id);
+        let task = open.or_else(|| self.done_tasks.iter().find(|t| t.id == *task_id));
+        let (left, done) = (open.map_or(0, |t| t.remaining_min), open.is_none());
+        let (key, locus) = (task.map(|t| t.key.clone()), task.and_then(|t| t.locus.clone()));
+        let parsed = match self.when_str(&buf) {
+            Ok(s) => Ok((s, if left == 0 { 60 } else { left.min(120) })),
+            Err(e) => buf
+                .rsplit_once([' ', ','])
+                .and_then(|(w, d)| Some((self.when_str(w.trim()).ok()?, dates::parse_minutes(d).ok()?)))
+                .ok_or(e),
+        };
+        let (start, mins) = match parsed {
+            Ok((s, m)) => (s, m.max(15)),
+            Err(e) => {
+                self.set_message(format!("{e}: e.g. 2h, or tomorrow 9:00 2h"), true);
+                self.mode = Mode::Prompt(kind.clone(), buf);
+                return;
+            }
+        };
+        let req = api::CreateEventReq {
+            title: title.clone(),
+            start,
+            duration_min: Some(mins),
+            key,
+            locus,
+            task_id: Some(task_id.clone()),
+            ..Default::default()
+        };
+        let Some(r) = self.with_daemon(|d| d.create_event(&req)) else {
+            return;
+        };
+        if self.write_result(r) && left < mins {
+            let more = api::UpdateTaskReq {
+                reopen: done.then_some(true),
+                remaining_min: Some(mins),
+                ..Default::default()
+            };
+            let msg = self.message.clone();
+            self.update_task_and_report(&task_id.clone(), &more);
+            if matches!(self.message, Some((_, false))) {
+                self.message = msg;
+            }
+        }
+    }
+
     fn when_str(&self, s: &str) -> Result<String, String> {
         match dates::parse_when(s, self.today()).map_err(|e| e.to_string())? {
             When::Date(d) => Ok(d.to_string()),
@@ -1440,9 +1493,7 @@ impl App {
         }
         if let PromptKind::MoreTime { task_id, title } = &kind {
             let Ok(m) = dates::parse_minutes(&buf).map(|m| m.max(1)) else {
-                self.set_message("how much more: e.g. 2h, 90m", true);
-                self.mode = Mode::Prompt(kind.clone(), buf);
-                return;
+                return self.place_block(kind.clone(), buf);
             };
             let open = self.tasks.iter().find(|t| t.id == *task_id).map(|t| t.remaining_min);
             let req = api::UpdateTaskReq {
@@ -2627,7 +2678,7 @@ pub const APP_KEYS: &[(&str, &str)] = &[
     ("t", "today"),
     ("w", "week Mon–Sun or Mon–Fri"),
     ("m", "move to a time you type"),
-    ("a", "more time before a ⚑"),
+    ("a", "more time for a ⚑, or a block"),
     ("s", "start a task now"),
     ("W", "log work on its task"),
     ("C", "check in"),

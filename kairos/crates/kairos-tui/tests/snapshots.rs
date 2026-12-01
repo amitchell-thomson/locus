@@ -594,6 +594,28 @@ fn a_finished_tasks_flag_stays_ticked_and_takes_more_time() {
     assert_eq!(a.key_hints(), "a more time · m move · x remove ⚑");
     a.key(Key::Char('a'));
     assert!(matches!(&a.mode, Mode::Prompt(PromptKind::MoreTime { task_id, .. }, _) if task_id == "task-b4"));
+    // 2026-11-26: given a time as well, `a` places the block there ("3 h of B2 left, no block
+    // tomorrow"); one key, not a second one for the same thing.
+    // "when length" parses (no kairosd here, so it stops at the write).
+    for c in "tomorrow 9:00 2h".chars() {
+        a.key(Key::Char(c));
+    }
+    a.key(Key::Enter);
+    let msg = a.message.clone().map(|m| m.0).unwrap_or_default();
+    assert!(!msg.contains("e.g."), "{msg}");
+    assert!(matches!(a.mode, Mode::Normal), "{:?}", a.mode);
+    // Neither a length nor a time: it says so and keeps the prompt open.
+    a.key(Key::Char('a'));
+    for c in "soonish".chars() {
+        a.key(Key::Char(c));
+    }
+    a.key(Key::Enter);
+    assert!(
+        matches!(a.mode, Mode::Prompt(PromptKind::MoreTime { .. }, _)),
+        "{:?}",
+        a.mode
+    );
+    assert!(a.message.clone().is_some_and(|m| m.0.contains("tomorrow 9:00 2h")));
 }
 
 #[test]

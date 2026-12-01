@@ -14,7 +14,7 @@ expression: "render_to_string(&a, 100, 30)"
 │ │  d            done                              t            today                           │ │
 │1│  x            remove (asks)                     w            week Mon–Sun or Mon–Fri         │ │
 │ │  v            mark several                      m            move to a time you type         │ │
-│1│  /            search                            a            more time before a ⚑            │ │
+│1│  /            search                            a            more time for a ⚑, or a block   │ │
 │ │  ^r           refresh                           s            start a task now                │ │
 │1│  ?            keys                              W            log work on its task            │ │
 │ │                                                 C            check in                        │ │

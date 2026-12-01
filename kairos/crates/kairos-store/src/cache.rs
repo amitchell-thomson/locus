@@ -14,8 +14,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const VERSION: u32 = 1;
-/// Days before today kept in the index.
-pub const BACK_DAYS: i64 = 14;
+/// Days before today kept in the index. Was 14, so anything older vanished from the calendar
+/// though it was still in the vdir (24 Nov 2026); half a year back keeps last term in view, and
+/// with `AHEAD_DAYS` stays inside kairosd's 400-day limit on one index request.
+pub const BACK_DAYS: i64 = 183;
 /// Days after today kept in the index.
 pub const AHEAD_DAYS: i64 = 56;
 

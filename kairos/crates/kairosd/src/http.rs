@@ -194,6 +194,7 @@ pub fn router(st: AppState, mcp: Option<Router<AppState>>) -> Router {
         .route("/api/events/{source}/{uid}/move", post(move_event))
         .route("/api/events/{source}/{uid}/skip", post(skip_event))
         .route("/api/events/move", post(move_events))
+        .route("/api/events/unpin", post(unpin_events))
         .route("/api/events/{source}/{uid}/share-family", post(share_family))
         .route("/api/events/{source}/{uid}/adopt", post(adopt))
         .route("/api/free", get(find_free))
@@ -349,6 +350,19 @@ async fn move_events(
     let a = author(&h);
     let evs: Vec<(Option<String>, String)> = req.events.into_iter().map(|r| (Some(r.source), r.uid)).collect();
     let cs = with_engine_as(&st, &h, move |e| e.move_events(a, &evs, &req.key)).await?;
+    Ok(Json(WriteResult::from(&cs)))
+}
+
+/// Hand pinned work blocks back to the scheduler: low risk (only kairos's own marks change),
+/// one changeset, and the replan that follows places their tasks afresh.
+async fn unpin_events(
+    State(st): State<AppState>,
+    h: HeaderMap,
+    Json(req): Json<api::UnpinReq>,
+) -> HResult<WriteResult> {
+    let a = author(&h);
+    let evs: Vec<(Option<String>, String)> = req.events.into_iter().map(|r| (Some(r.source), r.uid)).collect();
+    let cs = with_engine_as(&st, &h, move |e| e.unpin_blocks(a, &evs)).await?;
     Ok(Json(WriteResult::from(&cs)))
 }
 

@@ -156,6 +156,7 @@ overlay = "imported"
             review: None,
             replan_soon: false,
             replan_hold: None,
+            replan_tasks: Vec::new(),
             registry: None,
         }
     }

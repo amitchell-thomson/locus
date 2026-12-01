@@ -345,6 +345,16 @@ def cmd_learn(args) -> None:
         from locus.kairos_http import call
         return call(*a, **k)
 
+    def _report_pins(gid: str) -> None:
+        # Blocks Alec pinned that the re-spread left out of order: reported, not moved (1 Dec 2026).
+        try:
+            lines = LP.misplaced_pins(conn, gid, kairos=_kairos)
+        except Exception as e:  # a report only: the re-spread itself has happened
+            print(f"(could not check pinned blocks: {e})")
+            return
+        for line in lines:
+            print(line)
+
     with closing(hdb.connect()) as conn:
         try:
             a = args.action
@@ -384,6 +394,7 @@ def cmd_learn(args) -> None:
                 if LP.tasks_of(conn, g.id):
                     n, summary = LP.respread(conn, g.id, kairos=_kairos)
                     print(f"Re-spread {n} open task(s). {summary}")
+                    _report_pins(g.id)
                 print(C.pace_line(g, C.leaf_hours(conn, g.id, state="current" if g.state == "active" else "proposed"),
                                   conn=conn))
             elif a == "state":
@@ -415,6 +426,7 @@ def cmd_learn(args) -> None:
             elif a == "respread":
                 n, summary = LP.respread(conn, args.goal, kairos=_kairos)
                 print(f"Re-spread {n} open task(s). {summary}")
+                _report_pins(args.goal)
             elif a == "shape":
                 print(f"Now: {L.describe(L.set_shape(conn, args.goal, args.value or ''))}")
             elif a == "plan":

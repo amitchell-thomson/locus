@@ -278,3 +278,43 @@ def test_a_finished_or_extended_topic_re_spreads_its_goal_once(conn):
     assert LP.sync(conn, kairos=k, today=D) == {"interview-prep": "unchanged"}
     k.tasks["t2"]["remaining_min"] += 120             # Markov needs another two hours
     assert LP.sync(conn, kairos=k, today=D)["interview-prep"].startswith("re-spread")
+
+
+def test_pinned_blocks_left_out_of_order_are_reported_not_moved(conn):
+    """1 Dec 2026: a pause left hand-moved (pinned) blocks before the topics they follow; the
+    re-spread cannot move them, so it names each one for `kairos unpin`."""
+    from datetime import timedelta
+
+    _goal(conn)
+    k = FakeKairos()
+    LP.approve(conn, "interview-prep", kairos=k, today=D)
+    tid = {b["title"]: t for t, b in k.tasks.items()}
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    at = lambda d, h=10: (now + timedelta(days=d)).replace(hour=h, minute=0, second=0)  # noqa: E731
+    k.tasks[tid["Markov"]].update(after=tid["EV"], earliest_start=at(5, 0).isoformat())
+    k.tasks[tid["EV"]].update(after=None, earliest_start=None)
+    k.tasks[tid["r^2 = R^2"]].update(after=None, earliest_start=at(1, 0).isoformat())
+
+    def block(uid, task, start, pinned):
+        return {"uid": uid, "title": f"☐ {uid}", "span": {"type": "timed", "start": start.isoformat(),
+                                                          "end": (start + timedelta(hours=1)).isoformat()},
+                "meta": {"kind": "task_block", "task_id": task, "pinned": pinned}}
+
+    events = [block("ev-1", tid["EV"], at(8), False),
+              block("markov-pinned", tid["Markov"], at(3), True),       # before its window and EV
+              block("markov-late", tid["Markov"], at(9), True),         # after both: fine
+              block("markov-free", tid["Markov"], at(2), False),        # the scheduler's: not reported
+              block("r2-pinned", tid["r^2 = R^2"], at(4), True)]        # inside its window: fine
+    calls = []
+
+    def kairos(method, path, body=None, headers=None, *, author="claude"):
+        calls.append((method, path))
+        if path.startswith("/api/events?"):
+            return {"events": events}
+        return k(method, path, body, headers, author=author)
+
+    lines = LP.misplaced_pins(conn, "interview-prep", kairos=kairos)
+    assert len(lines) == 1, lines
+    assert "markov-pinned" in lines[0] and lines[0].endswith("kairos unpin markov-pinned")
+    assert "its window opens" in lines[0] and "'EV', which it follows" in lines[0]
+    assert all(m == "GET" for m, _ in calls), "a report only: nothing is written"

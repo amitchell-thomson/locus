@@ -166,6 +166,13 @@ pub struct MoveManyReq {
     pub events: Vec<EventRef>,
 }
 
+/// Hand pinned work blocks back to the scheduler (`POST /api/events/unpin`): one changeset,
+/// one undo; their tasks are replanned afresh.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnpinReq {
+    pub events: Vec<EventRef>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CreateTaskReq {
     pub title: String,

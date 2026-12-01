@@ -3173,3 +3173,207 @@ fn a_soft_due_date_plans_the_work_but_draws_no_flag() {
         .unwrap();
     assert!(off.task.soft_due);
 }
+
+// ---------------------------------------------------------------- unpinning (1 Dec 2026)
+
+/// A block of `task_id` moved by hand to `to` (pinned, as kairosd records a hand move).
+fn pin_by_hand(e: &mut kairosd::engine::Engine, task_id: &str, nth: usize, to: &str) -> kairos_core::model::Instance {
+    let b = work_blocks(e, task_id)[nth].clone();
+    let (s, en) = span_of(&b);
+    let to = at(to);
+    retime(e, &b, Some(to), Some(to + (en - s))).unwrap();
+    let b = work_blocks(e, task_id).into_iter().find(|i| i.uid == b.uid).unwrap();
+    assert!(b.meta.pinned && !b.meta.flex, "{:?}", b.meta);
+    b
+}
+
+#[test]
+fn claude_unpins_a_hand_moved_block_low_risk_and_undo_puts_the_pin_back() {
+    // 1 Dec: a learning pause left pinned blocks in a paused week; deleting them needed
+    // approval. Unpinning only hands the block back to the scheduler.
+    let env = Env::new(true);
+    let mut e = env.engine();
+    let r = e.create_task(Author::Claude, &b4(120, "fri 17:00")).unwrap();
+    let b = pin_by_hand(&mut e, &r.task.id, 0, "2026-10-15 20:00");
+    let pinned_text = env.read_all("Engineering");
+    assert!(pinned_text.contains("X-KAIROS-PINNED"));
+    e.replan_soon = false;
+
+    let cs = e.unpin_blocks(Author::Claude, &[(None, b.uid.clone())]).unwrap();
+    assert_eq!((cs.risk, cs.status), (Risk::Low, Status::Applied), "{:?}", cs.reasons);
+    assert_eq!(cs.ops.len(), 1, "{:?}", cs.ops);
+    assert!(
+        cs.summary.starts_with("Unpin \"☐ B4 problem sheet\" Thu 15 Oct 20:00"),
+        "{}",
+        cs.summary
+    );
+    let m = e.db.meta_get(&b.source, &b.uid).unwrap().unwrap();
+    assert!(!m.pinned && m.flex, "{m:?}");
+    assert!(!env.read_all("Engineering").contains("X-KAIROS-PINNED"));
+    // The block hasn't moved yet; the replan that follows plans its task afresh.
+    let still = work_blocks(&e, &r.task.id)
+        .into_iter()
+        .find(|i| i.uid == b.uid)
+        .unwrap();
+    assert_eq!(span_of(&still), span_of(&b));
+    assert!(e.replan_soon);
+    assert_eq!(e.replan_tasks, vec![r.task.id.clone()]);
+
+    // Undo (one changeset) puts the pin back.
+    e.undo(&cs.id).unwrap();
+    let m = e.db.meta_get(&b.source, &b.uid).unwrap().unwrap();
+    assert!(m.pinned && !m.flex, "{m:?}");
+    let back = work_blocks(&e, &r.task.id)
+        .into_iter()
+        .find(|i| i.uid == b.uid)
+        .unwrap();
+    assert!(back.meta.pinned && !back.meta.flex);
+    // Pinned again, a plan keeps it where Alec put it.
+    e.replan_tasks.clear();
+    let p = e.plan(false, Author::Scheduler).unwrap();
+    assert_eq!(p.moved, 0, "{}", p.summary);
+    assert!(
+        work_blocks(&e, &r.task.id)
+            .iter()
+            .any(|i| i.uid == b.uid && span_of(i) == span_of(&b))
+    );
+}
+
+#[test]
+fn after_unpinning_the_next_plan_is_free_to_move_the_block() {
+    let env = Env::new(true);
+    let mut e = env.engine();
+    let r = e.create_task(Author::Claude, &b4(120, "fri 17:00")).unwrap();
+    let planned = span_of(&work_blocks(&e, &r.task.id)[0]);
+    let b = pin_by_hand(&mut e, &r.task.id, 0, "2026-10-15 20:00");
+    // Pinned, the plan leaves it at 20:00 Thursday.
+    let p = e
+        .plan_replanning(false, Author::Scheduler, std::slice::from_ref(&r.task.id))
+        .unwrap();
+    assert_eq!(p.moved, 0, "{}", p.summary);
+    e.replan_soon = false;
+
+    e.unpin_blocks(Author::Claude, &[(Some(b.source.clone()), b.uid.clone())])
+        .unwrap();
+    let p = e.replan_if_needed().unwrap().expect("unpinning replans");
+    let cs = p.changeset.expect("the replan changes something");
+    assert_eq!(cs.status, Status::Applied, "{:?}", cs.reasons);
+    assert!(e.replan_tasks.is_empty(), "taken by the replan");
+    let blocks = work_blocks(&e, &r.task.id);
+    assert!(
+        !blocks.iter().any(|i| span_of(i) == span_of(&b)),
+        "the block left Alec's slot: {:?}",
+        blocks.iter().map(span_of).collect::<Vec<_>>()
+    );
+    assert!(blocks.iter().all(|i| !i.meta.pinned && i.meta.flex));
+    assert!(
+        blocks.iter().any(|i| span_of(i) == planned),
+        "back where the scheduler wants it"
+    );
+}
+
+#[test]
+fn unpinning_several_blocks_is_one_changeset_and_one_undo() {
+    let env = Env::new(true);
+    let mut e = env.engine();
+    let r = e.create_task(Author::Claude, &b4(480, "fri 17:00")).unwrap();
+    assert!(work_blocks(&e, &r.task.id).len() >= 3);
+    let a = pin_by_hand(&mut e, &r.task.id, 0, "2026-10-14 19:00");
+    let b = pin_by_hand(&mut e, &r.task.id, 1, "2026-10-15 19:00");
+    let loose = work_blocks(&e, &r.task.id)
+        .into_iter()
+        .find(|i| !i.meta.pinned)
+        .unwrap();
+    let cs = e
+        .unpin_blocks(
+            Author::Claude,
+            &[
+                (None, a.uid.clone()),
+                (None, b.uid.clone()),
+                // Not pinned: passed over, not an error.
+                (None, loose.uid.clone()),
+                // Named twice: once.
+                (None, a.uid.clone()),
+            ],
+        )
+        .unwrap();
+    assert_eq!((cs.risk, cs.status), (Risk::Low, Status::Applied), "{:?}", cs.reasons);
+    assert_eq!(cs.ops.len(), 2, "{:?}", cs.ops);
+    assert!(cs.summary.starts_with("Unpin 2 work blocks"), "{}", cs.summary);
+    for i in [&a, &b] {
+        assert!(!e.db.meta_get(&i.source, &i.uid).unwrap().unwrap().pinned);
+    }
+    e.undo(&cs.id).unwrap();
+    for i in [&a, &b] {
+        assert!(e.db.meta_get(&i.source, &i.uid).unwrap().unwrap().pinned);
+    }
+}
+
+#[test]
+fn unpinning_refuses_what_is_not_a_pinned_future_work_block() {
+    let env = Env::new(true);
+    let mut e = env.engine();
+    let ev_cs = e
+        .create_event(Author::Alec, &ev("Dinner", "2026-10-14T19:00", "Personal"))
+        .unwrap();
+    let uid = match &ev_cs.ops[0] {
+        kairos_core::changeset::Op::CreateEvent { uid, .. } => uid.clone(),
+        o => panic!("{o:?}"),
+    };
+    let err = e.unpin_blocks(Author::Claude, &[(None, uid)]).unwrap_err();
+    assert!(err.to_string().contains("not a work block"), "{err}");
+
+    let r = e.create_task(Author::Claude, &b4(120, "fri 17:00")).unwrap();
+    let flex = work_blocks(&e, &r.task.id)[0].clone();
+    let err = e.unpin_blocks(Author::Claude, &[(None, flex.uid.clone())]).unwrap_err();
+    assert!(err.to_string().contains("nothing to unpin"), "{err}");
+
+    // Started: history, not plan.
+    let b = pin_by_hand(&mut e, &r.task.id, 0, "2026-10-13 10:00");
+    env.set_now("2026-10-13 10:30");
+    let err = e.unpin_blocks(Author::Claude, &[(None, b.uid.clone())]).unwrap_err();
+    assert!(err.to_string().contains("has started"), "{err}");
+}
+
+#[test]
+fn unpinning_a_block_starting_soon_or_one_alec_placed_is_low_risk_and_the_plan_follows() {
+    // The scheduler's own blocks are low-risk at any time; a block handed back is one of them.
+    let env = Env::new(true);
+    let mut e = env.engine();
+    let r = e.create_task(Author::Claude, &b4(120, "fri 17:00")).unwrap();
+    for b in work_blocks(&e, &r.task.id) {
+        e.delete_events(Author::Alec, &[(None, b.uid.clone())], None).unwrap();
+    }
+    // Alec asked for this exact slot, 40 min from now: a pinned block he made.
+    e.direct = true;
+    let cs = e
+        .create_event(
+            Author::Alec,
+            &CreateEventReq {
+                title: "B4 problem sheet".into(),
+                start: "2026-10-12T08:40".into(),
+                duration_min: Some(60),
+                key: Some("Engineering".into()),
+                task_id: Some(r.task.id.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    e.direct = false;
+    let uid = match &cs.ops[0] {
+        kairos_core::changeset::Op::CreateEvent { uid, .. } => uid.clone(),
+        o => panic!("{o:?}"),
+    };
+    let b = work_blocks(&e, &r.task.id).into_iter().find(|i| i.uid == uid).unwrap();
+    assert!(b.meta.pinned, "{:?}", b.meta);
+    e.replan_soon = false;
+    let cs = e.unpin_blocks(Author::Claude, &[(None, uid.clone())]).unwrap();
+    assert_eq!((cs.risk, cs.status), (Risk::Low, Status::Applied), "{:?}", cs.reasons);
+    let m = e.db.meta_get(&b.source, &uid).unwrap().unwrap();
+    assert_eq!(m.created_by, Some(Author::Scheduler), "the scheduler's block now");
+    // The replan that follows may move or remove it without waiting for approval.
+    let p = e.replan_if_needed().unwrap().unwrap();
+    let cs = p.changeset.expect("the task is planned afresh");
+    assert_eq!(cs.status, Status::Applied, "{:?}", cs.reasons);
+    assert_eq!(cs.risk, Risk::Low, "{}", cs.summary);
+}

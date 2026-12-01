@@ -67,7 +67,8 @@ longer in 2 to 3 hour blocks, a course's sheet 5 hours by default. `L` says what
 afterwards. A dentist appointment is Errands; a birthday Social, or shared to Family.
 
 Shift-↑/↓ moves the selected item 30 minutes, Shift-←/→ a day; each nudge is one change with an
-undo, and a work block you move is pinned. Moving an interview moves its prep's due date with it,
+undo, and a work block you move is pinned. `U` (or `kairos unpin`, or Claude's `unpin_blocks`) hands
+a pinned block back to the scheduler, which may then move or remove it. Moving an interview moves its prep's due date with it,
 and the prep is planned again.
 
 Dates found in your mail (bookings and rebookings for registry applications) reach the calendar

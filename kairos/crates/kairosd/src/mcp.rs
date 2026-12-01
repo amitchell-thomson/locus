@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 pub const INSTRUCTIONS: &str = "kairos manages Alec's calendar (iCloud is the source of truth) and his tasks.\n\
 RISK POLICY (decided by the server, never by you): low-risk changes are applied immediately and can be undone \
 (task blocks, tasks, due dates, new one-off events that don't clash even if they start within 2 hours, moving one of Alec's one-off events \
-within the same day when it clashes with nothing, re-keying events kairos created). High-risk \
+within the same day when it clashes with nothing, re-keying events kairos created, unpinning work blocks). High-risk \
 changes are QUEUED FOR ALEC'S APPROVAL (status=pending): moving an event Alec created to another day, editing or deleting it, invitations (events with attendees), \
 anything recurring (a lecture series is changed as a whole: say so), anything else starting within 2 hours (except the scheduler's own work blocks), events that clash with fixed events, sharing to Family, \
 removing due dates, dropping tasks, or more than 8 operations at once (the scheduler's own blocks don't count). Writes to Family (except share_to_family) and \
@@ -42,7 +42,8 @@ themselves: an open task with remaining_min 0 has used its planned time — ask 
 (complete_task) or how much more it needs (update_task remaining_min). CHECK-INS: when Alec says how a block went \
 (\"only managed 20 min of furniture\"), find it with list_checkins and record it with checkin; work outside a block is \
 log_work. Unanswered blocks wait, and count as done after a week. Only create a specific block when Alec asks for a specific slot (create_event with \
-task_id makes a pinned block).\n\
+task_id makes a pinned block). A block Alec moved by hand is pinned and every plan keeps it; when a plan change \
+leaves one in the wrong place, unpin_blocks hands it back to the scheduler (low risk, undoable) rather than deleting it.\n\
 PROJECTS: kairos's projects are the locus registry's repos (taxonomy/registry.toml): one list for every app, \
 so create_project only accepts a registry name, and a repo added to the registry appears by itself. list_projects \
 shows each with time spent this week/month: time measured from Alec's Claude sessions in that repo (no check-in) plus \
@@ -334,6 +335,12 @@ pub struct DeleteEventsArgs {
     pub events: Vec<EventRefArg>,
     /// What the batch does (e.g. "Remove lectures for modules Alec doesn't take: B12, B18").
     pub summary: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct UnpinBlocksArgs {
+    /// The pinned work blocks to hand back (uid from list_events or search_events).
+    pub events: Vec<EventRefArg>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -643,6 +650,15 @@ impl KairosMcp {
                 .map(|c| WriteResult::from(&c))
         })
         .await
+    }
+
+    #[tool(
+        description = "Unpin work blocks: hand them back to the scheduler. A work block Alec moved by hand is pinned (the scheduler and every replan, including a learning re-spread, keep it where he put it). Use this for a block he moved by hand that a plan change has since left in the wrong place: in a paused week, before the topic it depends on, past what its task still needs. Do this instead of deleting the block. Only kairos's own pinned mark changes, so it is low risk and applied at once: ONE changeset for all the blocks, one undo puts the pins back. Their tasks are then replanned afresh, so the blocks may move or go. Say which blocks you unpinned and what the replan did. Blocks that have started cannot be unpinned, and blocks that are not pinned are skipped."
+    )]
+    async fn unpin_blocks(&self, Parameters(a): Parameters<UnpinBlocksArgs>) -> Result<CallToolResult, ErrorData> {
+        let evs: Vec<(Option<String>, String)> = a.events.into_iter().map(|r| (r.source, r.uid)).collect();
+        self.run(move |e| e.unpin_blocks(Author::Claude, &evs).map(|c| WriteResult::from(&c)))
+            .await
     }
 
     #[tool(

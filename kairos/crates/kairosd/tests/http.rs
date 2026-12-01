@@ -280,6 +280,7 @@ async fn mcp_tools_and_no_approve_tool() {
         "list_projects",
         "create_project",
         "update_project",
+        "unpin_blocks",
     ] {
         assert!(names.contains(&want), "missing tool {want}: {names:?}");
     }
@@ -543,4 +544,73 @@ async fn claudes_token_works_for_mcp_only() {
         .await
         .unwrap();
     assert!(mcp.status().is_success(), "{}", mcp.status());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn claude_unpins_a_hand_moved_block_through_mcp_and_the_api() {
+    // 1 Dec 2026: a block Alec moved by hand, left in the wrong place by a plan change, goes back
+    // to the scheduler at once (low risk), without the approval a delete would need.
+    use kairos_core::model::{Author, EventKind};
+    let env = Env::new(true);
+    let (source, uid) = {
+        let mut e = env.engine();
+        let r = e
+            .create_task(
+                Author::Claude,
+                &kairos_core::api::CreateTaskReq {
+                    title: "B4 problem sheet".into(),
+                    key: "Engineering".into(),
+                    estimate_min: 120,
+                    due: Some("fri 17:00".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let b = e
+            .world(14)
+            .unwrap()
+            .instances
+            .into_iter()
+            .find(|i| i.meta.kind == EventKind::TaskBlock && i.meta.task_id.as_deref() == Some(&r.task.id))
+            .unwrap();
+        e.direct = true;
+        e.update_event(
+            Author::Alec,
+            Some(&b.source),
+            &b.uid,
+            &kairos_core::api::UpdateEventReq {
+                start: Some("2026-10-15T20:00".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(e.db.meta_get(&b.source, &b.uid).unwrap().unwrap().pinned);
+        (b.source, b.uid)
+    };
+    let (base, _h, _) = start(&env).await;
+    let c = client();
+    initialize(&c, &base).await;
+    let r = rpc(
+        &c,
+        &base,
+        2,
+        "tools/call",
+        json!({"name": "unpin_blocks", "arguments": {"events": [{"uid": uid}]}}),
+    )
+    .await;
+    let v = tool_text(&r);
+    assert_eq!(v["risk"], "low", "{v}");
+    assert_eq!(v["status"], "applied", "{v}");
+    assert!(v["summary"].as_str().unwrap().starts_with("Unpin "), "{v}");
+    // Through the API: already unpinned, so nothing to do (400, with why).
+    let resp = c
+        .post(format!("{base}/api/events/unpin"))
+        .bearer_auth(TOKEN)
+        .json(&json!({"events": [{"source": source, "uid": uid}]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 400);
+    let body: Value = resp.json().await.unwrap();
+    assert!(body["error"].as_str().unwrap().contains("nothing to unpin"), "{body}");
 }

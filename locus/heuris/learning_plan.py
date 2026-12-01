@@ -321,6 +321,55 @@ def respread(conn: sqlite3.Connection, gid: str, *, kairos: Kairos, today: date 
     return len(ws), (p or {}).get("summary", "")
 
 
+def misplaced_pins(conn: sqlite3.Connection, gid: str, *, kairos: Kairos, days: int = 180) -> list[str]:
+    """Pinned blocks of the goal's tasks that a re-spread has left out of order (1 Dec 2026: a
+    learning pause left four hand-moved blocks in a paused week, two before the topics they
+    follow). A pinned block is one Alec moved by hand, and every plan keeps it, so the re-spread
+    cannot fix it. Reported, never moved: one line each, naming the block's uid for
+    `kairos unpin`, which hands it back to the scheduler. A block counts as misplaced when it
+    starts before its task's `earliest_start`, or before the last block of the task it follows
+    (`after`). Read-only."""
+    ids = set(tasks_of(conn, gid).values())
+    if not ids:
+        return []
+    tasks = {tid: kairos("GET", f"/api/tasks/{tid}") for tid in ids}
+    now = datetime.now(timezone.utc)
+    evs = kairos("GET", f"/api/events?from={now.date().isoformat()}"
+                        f"&to={(now + timedelta(days=days)).date().isoformat()}")
+    blocks: dict[str, list[tuple[datetime, datetime, bool, str, str]]] = {}
+    for e in (evs or {}).get("events", []) if isinstance(evs, dict) else []:
+        meta, span = e.get("meta") or {}, e.get("span") or {}
+        tid = meta.get("task_id")
+        if meta.get("kind") != "task_block" or span.get("type") != "timed":
+            continue
+        start, end = _ts(span["start"]), _ts(span["end"])
+        blocks.setdefault(tid, []).append((start, end, bool(meta.get("pinned")), e.get("title", ""), e.get("uid", "")))
+    out = []
+    for tid in sorted(ids):
+        t = tasks.get(tid) or {}
+        early = _ts(t["earliest_start"]) if t.get("earliest_start") else None
+        lead = t.get("after") or None
+        lead_end = max((b[1] for b in blocks.get(lead, [])), default=None) if lead else None
+        for start, _end, pinned, title, uid in sorted(blocks.get(tid, [])):
+            if not pinned or start <= now:
+                continue
+            why = []
+            if early and start < early:
+                why.append(f"its window opens {early.date().isoformat()}")
+            if lead_end and start < lead_end:
+                lead_title = (tasks.get(lead) or {}).get("title") or lead
+                why.append(f"{lead_title!r}, which it follows, runs to {lead_end.date().isoformat()}")
+            if why:
+                out.append(f"pinned block {title!r} {start.date().isoformat()} is too early ({'; '.join(why)}): "
+                           f"kairos unpin {uid}")
+    return out
+
+
+def _ts(s: str) -> datetime:
+    t = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
 def tasks_of(conn: sqlite3.Connection, gid: str) -> dict[int, str]:
     ensure(conn)
     return dict(conn.execute("SELECT topic, task_id FROM goal_tasks WHERE goal=?", (gid,)).fetchall())

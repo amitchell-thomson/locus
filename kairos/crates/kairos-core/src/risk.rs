@@ -65,6 +65,10 @@ pub struct OpFacts {
     pub finished_task_deadline: bool,
     /// A task update that takes away an open task's due date (spec §6: high).
     pub removes_due: bool,
+    /// An update that only hands a pinned work block back to the scheduler: the block was
+    /// pinned, the post-image is unpinned and flex, and nothing else about the event changes
+    /// (same time, title, notes; kairosd compares the two images). See [`is_unpin_op`].
+    pub unpins: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -140,6 +144,20 @@ pub fn is_scheduler_block_op(op: &OpFacts) -> bool {
         && !op.overlaps_fixed
 }
 
+/// Unpinning a work block (1 Dec 2026): it was pinned (moved by hand, or placed on request) and
+/// goes back to the scheduler, which may then move or remove it. Nothing about the event
+/// changes but kairos's own pinned/flex marks, so it is low-risk at any time (as the
+/// scheduler's own blocks are) and undone with its changeset. A learning pause had left
+/// pinned blocks in a paused week, before the topics they depend on, and the only way out
+/// was deleting them, which needed approval.
+pub fn is_unpin_op(op: &OpFacts) -> bool {
+    let block = |e: &Option<EventFacts>| {
+        e.as_ref()
+            .is_some_and(|e| e.kind == EventKind::TaskBlock && e.created_by.is_some() && !e.recurring)
+    };
+    op.action == Action::Update && op.unpins && block(&op.before) && block(&op.after)
+}
+
 /// `finishing`: the changeset completes or drops a task, so deleting a
 /// deadline in it is that task's own ⚑ going (not a deadline being lost).
 /// Recording a check-in on a work block that has started: ✓ in its title,
@@ -194,7 +212,7 @@ pub fn is_live_event_op(op: &OpFacts) -> bool {
 
 fn high_reasons(op: &OpFacts, now: DateTime<Utc>, finishing: bool) -> Vec<String> {
     let mut r = Vec::new();
-    if is_scheduler_block_op(op) || is_checkin_record_op(op, now) || is_live_event_op(op) {
+    if is_scheduler_block_op(op) || is_unpin_op(op) || is_checkin_record_op(op, now) || is_live_event_op(op) {
         return r;
     }
     let imgs: Vec<&EventFacts> = [&op.before, &op.after].into_iter().flatten().collect();
@@ -368,6 +386,7 @@ mod tests {
             overlaps_fixed: overlaps,
             finished_task_deadline: false,
             removes_due: false,
+            unpins: false,
         }
     }
 
@@ -911,6 +930,63 @@ mod tests {
         // Overlapping a fixed event is never the scheduler's own business.
         let a = assess(&[op(Create, personal(), None, None, soon(300), true)], now());
         assert_eq!(a.risk(), Some(Risk::High));
+    }
+
+    #[test]
+    fn unpinning_a_block_is_low_risk_at_any_time() {
+        // A hand-moved block (scheduler-made, flex cleared) handed back: low even when it
+        // starts in 30 min or sits over a lecture, since only kairos's own marks change.
+        let pinned = |by: Option<Author>, mins: i64| {
+            let mut e = ev(TaskBlock, by, false, false, 0).unwrap();
+            e.start = now() + Duration::minutes(mins);
+            e.end = e.start + Duration::minutes(60);
+            Some(e)
+        };
+        let unpinned = |by, mins| {
+            pinned(by, mins).map(|mut e| {
+                e.flex = true;
+                e
+            })
+        };
+        let unpin = |by, mins, overlaps| OpFacts {
+            unpins: true,
+            ..op(Update, personal(), None, pinned(by, mins), unpinned(by, mins), overlaps)
+        };
+        for by in [SCHED, CLAUDE, ALEC_K] {
+            let a = assess(&[unpin(by, 30, true), unpin(by, 600, false)], now());
+            assert_eq!(a.risk(), Some(Risk::Low), "{by:?}: {a:?}");
+        }
+        // The same images without the engine's "only unpins" fact keep the normal rules.
+        let a = assess(
+            &[op(
+                Update,
+                personal(),
+                None,
+                pinned(SCHED, 600),
+                unpinned(SCHED, 600),
+                false,
+            )],
+            now(),
+        );
+        assert_eq!(a.risk(), Some(Risk::High));
+        // Not a work block, an event from outside kairos, or a series: never this rule.
+        let mut not_block = unpin(SCHED, 600, false);
+        not_block.before.as_mut().unwrap().kind = Event;
+        not_block.after.as_mut().unwrap().kind = Event;
+        assert!(!is_unpin_op(&not_block));
+        assert!(!is_unpin_op(&unpin(EXTERNAL, 600, false)));
+        let mut series = unpin(SCHED, 600, false);
+        series.before.as_mut().unwrap().recurring = true;
+        assert!(!is_unpin_op(&series));
+        // Family or a read-only calendar stays forbidden.
+        let fam = OpFacts {
+            target: family(),
+            ..unpin(SCHED, 600, false)
+        };
+        assert!(matches!(assess(&[fam], now()), Assessment::Forbidden { .. }));
+        // More than eight still needs approval, like any other edit.
+        let many = vec![unpin(SCHED, 600, false); 9];
+        assert_eq!(assess(&many, now()).risk(), Some(Risk::High));
     }
 
     #[test]

@@ -202,6 +202,21 @@ fn writes_without_daemon_fail_clearly() {
 }
 
 #[test]
+fn unpin_takes_several_blocks_and_needs_the_daemon() {
+    let t = tempfile::tempdir().unwrap();
+    setup(t.path());
+    let now = "2026-10-19T08:00:00+01:00";
+    let o = kairos(t.path(), now, &["unpin"]);
+    assert!(!o.status.success(), "a block is required");
+    let o = kairos(t.path(), now, &["unpin", "no-such-block-uid"]);
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("no event matches"));
+    let o = kairos(t.path(), now, &["help", "unpin"]);
+    assert!(o.status.success());
+    assert!(out(&o).contains("back to the scheduler"), "{}", out(&o));
+}
+
+#[test]
 fn doctor_reports_missing_sources() {
     let t = tempfile::tempdir().unwrap();
     setup(t.path());

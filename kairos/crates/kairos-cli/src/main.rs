@@ -158,6 +158,13 @@ enum Cmd {
         #[arg(long)]
         matching: Option<String>,
     },
+    /// Hand work blocks you moved by hand (pinned) back to the scheduler: kairos unpin <uid>...
+    /// The next plan may move or remove them. Several blocks are one changeset, one undo.
+    Unpin {
+        /// UIDs (or unique prefixes/titles) of the pinned work blocks.
+        #[arg(required = true, num_args = 1..)]
+        uids: Vec<String>,
+    },
     /// Add a ⚑ due date (a task with only the date): kairos due "Apps close" fri 17:00 --key Careers
     Due {
         title: String,
@@ -569,6 +576,15 @@ fn run() -> Result<()> {
             } else {
                 report(&p, &d, d.move_events(&evs, &key)?)
             }
+        }
+        Cmd::Unpin { uids } => {
+            let mut evs: Vec<(String, String)> = Vec::new();
+            for q in &uids {
+                let (inst, _) = resolve_uid(&ctx, q)?;
+                evs.push((inst.source, inst.uid));
+            }
+            let d = ctx.daemon()?;
+            report(&p, &d, d.unpin_events(&evs)?)
         }
         Cmd::ShareFamily { uid } => {
             let (inst, _) = resolve_uid(&ctx, &uid)?;

@@ -144,6 +144,9 @@ pub struct Engine {
     /// Alec is moving things by hand: the replan that follows waits until he has paused
     /// ([`REPLAN_QUIET`]) instead of running after every nudge (see [`Engine::replan_due`]).
     pub replan_hold: Option<std::time::Instant>,
+    /// Tasks the next automatic replan plans afresh (`PlanReq::replan`): a work block of theirs
+    /// was unpinned, so the scheduler places it again rather than keeping it where it was.
+    pub replan_tasks: Vec<String>,
     /// The locus registry (spec K7), read from `taxonomy/registry.toml`: kairos's projects are
     /// its repos. `None` (tests, or the file unreadable) leaves projects as kairos keeps them.
     pub registry: Option<locus_contract::Registry>,
@@ -506,6 +509,25 @@ impl Engine {
         Ok(self.event_facts(&s))
     }
 
+    /// The task whose pinned work block this update hands back to the scheduler, if that is
+    /// all it does: before, a pinned block (the sidecar counts); after, the same block of the
+    /// same task, unpinned and flex; the event itself (time, title, notes, status) unchanged.
+    /// Risk reads it as [`OpFacts::unpins`]; `apply` replans the task afresh.
+    fn unpinned_task(&self, before: &str, after: &str, source: &str) -> Option<String> {
+        if semantic(before) != semantic(after) {
+            return None;
+        }
+        let b = first_series(before, source).ok()?;
+        let a = first_series(after, source).ok()?;
+        let side = self.db.meta_get(source, &b.uid).ok().flatten().unwrap_or_default();
+        let bm = b.master.as_ref()?.meta.merged_with(&side);
+        let am = &a.master.as_ref()?.meta;
+        let block = |m: &Meta| m.kind == EventKind::TaskBlock && m.task_id.is_some();
+        (block(&bm) && block(am) && am.task_id == bm.task_id && bm.pinned && !am.pinned && am.flex && !b.is_recurring())
+            .then(|| am.task_id.clone())
+            .flatten()
+    }
+
     /// Does `[start, end)` overlap a fixed (opaque, non-flex, blocking) event?
     fn overlaps_fixed(&self, world: &World, uid: &str, ef: &EventFacts) -> bool {
         if ef.kind == EventKind::Deadline {
@@ -551,6 +573,7 @@ impl Engine {
                     after: after_f,
                     finished_task_deadline: false,
                     removes_due: false,
+                    unpins: false,
                 }
             }
             Op::UpdateEvent {
@@ -569,6 +592,7 @@ impl Engine {
                     after: after_f,
                     finished_task_deadline: false,
                     removes_due: false,
+                    unpins: self.unpinned_task(before, after, &item.source).is_some(),
                 }
             }
             Op::DeleteEvent { item, before, .. } => OpFacts {
@@ -578,6 +602,7 @@ impl Engine {
                 overlaps_fixed: false,
                 finished_task_deadline: self.finished_task_deadline(before, &item.source)?,
                 removes_due: false,
+                unpins: false,
                 before: self.facts_from_text(before, &item.source)?,
                 after: None,
             },
@@ -601,6 +626,7 @@ impl Engine {
                 after: self.facts_from_text(after, &from.source)?,
                 finished_task_deadline: false,
                 removes_due: false,
+                unpins: false,
             },
             Op::CreateTask { .. } => OpFacts {
                 action: Action::TaskCreate,
@@ -611,6 +637,7 @@ impl Engine {
                 overlaps_fixed: false,
                 finished_task_deadline: false,
                 removes_due: false,
+                unpins: false,
             },
             Op::Checkin { .. } => OpFacts {
                 action: Action::TaskUpdate,
@@ -621,6 +648,7 @@ impl Engine {
                 overlaps_fixed: false,
                 finished_task_deadline: false,
                 removes_due: false,
+                unpins: false,
             },
             Op::UpdateTask { before, after } => OpFacts {
                 action: match (before.status, after.status) {
@@ -635,6 +663,7 @@ impl Engine {
                 overlaps_fixed: false,
                 finished_task_deadline: false,
                 removes_due: before.due.is_some() && after.due.is_none() && after.status == TaskStatus::Open,
+                unpins: false,
             },
         })
     }
@@ -755,6 +784,18 @@ impl Engine {
                 return Err(e);
             }
         }
+        // Blocks handed back to the scheduler: their tasks are planned afresh next (read before
+        // the writes, while the sidecar still says pinned).
+        let unpinned: Vec<String> = cs
+            .ops
+            .iter()
+            .filter_map(|o| match o {
+                Op::UpdateEvent {
+                    item, before, after, ..
+                } => self.unpinned_task(before, after, &item.source),
+                _ => None,
+            })
+            .collect();
         let mut touched: Vec<String> = Vec::new();
         for op in &cs.ops {
             match op {
@@ -803,6 +844,14 @@ impl Engine {
                 self.replan_hold = Some(std::time::Instant::now() + REPLAN_QUIET);
             }
         }
+        if !unpinned.is_empty() {
+            self.replan_soon = true;
+            for t in unpinned {
+                if !self.replan_tasks.contains(&t) {
+                    self.replan_tasks.push(t);
+                }
+            }
+        }
         Ok(())
     }
 
@@ -831,7 +880,8 @@ impl Engine {
         if !std::mem::take(&mut self.replan_soon) {
             return Ok(None);
         }
-        self.plan(false, Author::Scheduler).map(Some)
+        let replan = std::mem::take(&mut self.replan_tasks);
+        self.plan_replanning(false, Author::Scheduler, &replan).map(Some)
     }
 
     fn store_meta(&self, source: &str, uid: &str, text: &str) -> Result<()> {
@@ -1709,6 +1759,95 @@ impl Engine {
     }
 
     /// Re-key several events as one changeset. Events already in `key` are skipped.
+    /// Hand pinned work blocks back to the scheduler (1 Dec 2026): each block's pinned mark is
+    /// cleared and it is flex and the scheduler's again, so the next plan may move or remove
+    /// it; its task is planned afresh then. Nothing else about the block changes, so risk
+    /// reads it as low (`risk::is_unpin_op`); several blocks are one changeset, one undo,
+    /// which puts the pins back. A block that is not pinned is passed over; one that has
+    /// started is history and is refused, like anything that is not a work block.
+    pub fn unpin_blocks(&mut self, author: Author, events: &[(Option<String>, String)]) -> Result<Changeset> {
+        check_batch(events.len())?;
+        let world = self.world(60)?;
+        let tz = self.tz();
+        let now = self.now();
+        let mut ops = Vec::new();
+        let mut done: Vec<String> = Vec::new();
+        let mut named: Vec<String> = Vec::new();
+        let mut loose: Vec<String> = Vec::new();
+        for (source, uid) in events {
+            if done.contains(uid) {
+                continue;
+            }
+            let loc = self.locate(&world, source.as_deref(), uid)?;
+            let master = loc
+                .series
+                .master
+                .as_ref()
+                .ok_or_else(|| EngineError::BadRequest("event has no master component".into()))?;
+            if master.meta.kind != EventKind::TaskBlock || master.meta.task_id.is_none() || loc.series.is_recurring() {
+                return Err(EngineError::BadRequest(format!(
+                    "{:?} is not a work block: only work blocks are pinned",
+                    master.summary
+                )));
+            }
+            let start = master.start.instant(tz);
+            if start <= now {
+                return Err(EngineError::BadRequest(format!(
+                    "{:?} has started: it is history, not plan",
+                    master.summary
+                )));
+            }
+            if !master.meta.pinned {
+                loose.push(format!("{:?}", master.summary));
+                continue;
+            }
+            let mut m = master.meta.clone();
+            m.pinned = false;
+            m.flex = true;
+            // The scheduler's block now, whoever placed it, so its next plan may move or
+            // remove it like any of its own (an Alec-made block would hold the plan for
+            // approval otherwise).
+            m.created_by = Some(Author::Scheduler);
+            let edit = Edit {
+                meta: Some(m),
+                ..Default::default()
+            };
+            let after =
+                build::edit_file(&loc.text, uid, &edit, tz, now).map_err(|e| EngineError::BadRequest(e.to_string()))?;
+            named.push(format!(
+                "{:?} {}",
+                master.summary,
+                start.with_timezone(&tz).format("%a %-d %b %H:%M")
+            ));
+            done.push(uid.clone());
+            ops.push(Op::UpdateEvent {
+                item: Item {
+                    source: loc.source.id.clone(),
+                    href: loc.href.clone(),
+                },
+                uid: uid.clone(),
+                before: loc.text,
+                after,
+            });
+        }
+        if ops.is_empty() {
+            return Err(EngineError::BadRequest(if loose.is_empty() {
+                "no work blocks to unpin".into()
+            } else {
+                format!("nothing to unpin: {} not pinned", loose.join(", "))
+            }));
+        }
+        let summary = match named.as_slice() {
+            [one] => format!("Unpin {one} (back to the scheduler)"),
+            many => format!(
+                "Unpin {} work blocks (back to the scheduler): {}",
+                many.len(),
+                many.join(", ")
+            ),
+        };
+        self.propose(&world, author, ops, summary)
+    }
+
     pub fn move_events(&mut self, author: Author, events: &[(Option<String>, String)], key: &str) -> Result<Changeset> {
         self.move_events_labelled(author, events, key, None)
     }

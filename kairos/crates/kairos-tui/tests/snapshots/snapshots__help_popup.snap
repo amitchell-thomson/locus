@@ -18,7 +18,7 @@ expression: "render_to_string(&a, 100, 30)"
 │ │  ^r           refresh                           s            start a task now                │ │
 │1│  ?            keys                              W            log work on its task            │ │
 │ │                                                 C            check in                        │ │
-│1│                                                 S            run the scheduler               │ │
+│1│                                                 S U          scheduler: run · unpin a block  │ │
 │ │                                                 A T P L      Home: approve, tasks, projects… │ │
 │ │                                                 F            share to Family                 │┄│
 │1│                                                 B            going or not · attending        │ │

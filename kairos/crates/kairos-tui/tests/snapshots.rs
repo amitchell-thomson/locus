@@ -1403,6 +1403,53 @@ fn a_run_of_nudges_is_one_write_sent_when_the_keys_stop() {
     assert_eq!(a.deferred.len(), 1, "one write for the run");
 }
 
+#[test]
+fn u_unpins_a_block_you_placed_and_puts_it_back_if_refused() {
+    // 1 Dec 2026: a block moved by hand stays put through every plan; U hands it back to the
+    // scheduler. Shown at once (the thin dashed edge of a slot kairos may move); refused, the pin
+    // comes back.
+    let (mut a, _t) = app("2026-10-21T08:00:00+01:00");
+    a.daemon = Some(kairos_store::client::Daemon::new("http://127.0.0.1:9", "t").unwrap());
+    a.key(Key::Tab);
+    a.sel = a
+        .day_clusters(a.cursor)
+        .iter()
+        .position(|c| c.primary.meta.task_id.as_deref() == Some("task-b4"))
+        .expect("B4 block on Wed");
+    // Not pinned: U says why and writes nothing.
+    assert!(!a.key_hints().contains("U unpin"), "{}", a.key_hints());
+    a.key(Key::Char('U'));
+    assert!(a.deferred.is_empty());
+    assert!(
+        a.message.as_ref().unwrap().0.contains("the scheduler's already"),
+        "{:?}",
+        a.message
+    );
+    for i in a
+        .index
+        .instances
+        .iter_mut()
+        .filter(|i| i.meta.task_id.as_deref() == Some("task-b4"))
+    {
+        i.meta.pinned = true;
+        i.meta.flex = false;
+    }
+    assert_eq!(
+        a.key_hints(),
+        "s start · ⌥↑↓ length · e edit · d done · x skip · U unpin"
+    );
+    assert!(render_to_string(&a, 100, 30).contains("╏󰄱 B4 sheet"));
+    a.key(Key::Char('U'));
+    let sel = a.selected().unwrap().primary;
+    assert!(!sel.meta.pinned && sel.meta.flex, "shown at once");
+    assert!(render_to_string(&a, 100, 30).contains("┆󰄱 B4 sheet"));
+    assert_eq!(a.deferred.len(), 1, "one write");
+    // kairosd unreachable: the write fails and the pin is shown again.
+    a.run_deferred();
+    assert!(a.selected().unwrap().primary.meta.pinned, "rolled back");
+    assert!(a.message.as_ref().unwrap().1, "an error: {:?}", a.message);
+}
+
 // ------------------------------------------------------------ the one key table (C4)
 
 /// The presses a key as the help shows it stands for (`⇧↑↓` is two).

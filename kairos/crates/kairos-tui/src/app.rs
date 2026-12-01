@@ -1141,6 +1141,34 @@ impl App {
                     self.mode = Mode::Prompt(PromptKind::Move, String::new());
                 }
             }
+            // U: hand a block you placed (moved by hand) back to the scheduler (1 Dec 2026): it
+            // may move or go at the next plan, which places its task afresh. Low risk; `u` undoes.
+            Key::Char('U') => {
+                if !crate::ui::is_placed(&i, self.now) {
+                    let why = if i.meta.kind == EventKind::TaskBlock && i.span.bounds(self.tz).0 > self.now {
+                        "this block is the scheduler's already"
+                    } else {
+                        "select a work block ahead that you moved by hand"
+                    };
+                    return self.set_message(format!("U unpins a block you placed: {why}"), false);
+                }
+                if self.daemon.is_none() {
+                    return self.set_message("kairosd not configured: writes unavailable", true);
+                }
+                self.patch_local(&i.uid, |x| {
+                    x.meta.pinned = false;
+                    x.meta.flex = true;
+                    true
+                });
+                self.deferred.push(Box::new(move |app: &mut App| {
+                    let evs = [(i.source.clone(), i.uid.clone())];
+                    if let Some(r) = app.with_daemon(|d| d.unpin_events(&evs))
+                        && !app.write_applied(r)
+                    {
+                        app.unpatch(Some(i.clone()), &i.uid);
+                    }
+                }));
+            }
             Key::Char('B') if i.recurring => self.set_message(SERIES_ONLY, false),
             // Not going to one of your own events (spec K6): greyed, and it stops blocking the
             // scheduler, as a Family event does until you opt in.
@@ -2190,6 +2218,14 @@ impl App {
                 &[("⌥↑↓", "length"), ("x", "didn't happen"), ("W", "log more work")]
             }
             _ if self.awaits_checkin(&i) => &[("y", "done"), ("⌥↑↓", "length"), ("n", "missed"), ("d", "task done")],
+            (EventKind::TaskBlock, _) if crate::ui::is_placed(&i, self.now) => &[
+                ("s", "start"),
+                ("⌥↑↓", "length"),
+                ("e", "edit"),
+                ("d", "done"),
+                ("x", "skip"),
+                ("U", "unpin"),
+            ],
             (EventKind::TaskBlock, _) => &[
                 ("s", "start"),
                 ("⌥↑↓", "length"),
@@ -2682,7 +2718,7 @@ pub const APP_KEYS: &[(&str, &str)] = &[
     ("s", "start a task now"),
     ("W", "log work on its task"),
     ("C", "check in"),
-    ("S", "run the scheduler"),
+    ("S U", "scheduler: run · unpin a block"),
     ("A T P L", "Home: approve, tasks, projects, log"),
     ("F", "share to Family"),
     ("B", "going or not · attending"),

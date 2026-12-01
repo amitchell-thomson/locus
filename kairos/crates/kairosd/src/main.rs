@@ -151,6 +151,7 @@ async fn main() -> Result<()> {
         review: None,
         replan_soon: true,
         replan_hold: None,
+        replan_tasks: Vec::new(),
         // The locus registry (spec K7): kairos's projects are its repos.
         registry: kairos_store::taxonomy::local().ok().map(|s| s.registry),
     };

@@ -1,6 +1,6 @@
 # locus: where it stands
 
-**As of:** 2026-11-19 · **State:** live
+**As of:** 2026-12-01 · **State:** live
 
 ## Now
 - Mail, calendar, tasks, chats, repos, library, syllabi and his notes in one index (heuris),
@@ -13,6 +13,10 @@
 - Learning (spec L) L1 to L3, and L8's G2 half: interview-prep (38 topics, ML theory added) and
   cpp-oxdaq (64, built from ROUNDS.md in rounds) live in kairos at 5 h a week in term and 8 in
   vacations each; sessions adjust their topic and `locus learn sync` re-spreads (19 Nov).
+  1 Dec: both paused 1–6 Dec and raised to 11 h a week for 7 Dec–9 Jan (fact:551).
+- kairos (1 Dec): `U` / `kairos unpin` / `kairos_unpin_blocks` hand a pinned block back to the
+  scheduler at low risk; `respread` and `pace` print pinned blocks left out of order; `a` with a
+  time places a pinned block; the index keeps 183 days back (was 14).
 - 16 Nov bug hunt: six reviewers, ~70 findings; the serious ones fixed with tests (privacy
   scrubbing, mail envelopes, ledger duplicates, Approve acting on the wrong item, kairos and
   keryx approval bypasses, Claude's own MCP-only tokens).

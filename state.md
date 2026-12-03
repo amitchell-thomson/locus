@@ -1,6 +1,6 @@
 # locus: where it stands
 
-**As of:** 2026-12-01 · **State:** live
+**As of:** 2026-12-03 · **State:** live
 
 ## Now
 - Mail, calendar, tasks, chats, repos, library, syllabi and his notes in one index (heuris),
@@ -29,13 +29,11 @@
 - 2026-11-13: order C, P, L; the Project window goes.
 
 ## Next
-- L4 sheets (the baseline first) and L5 marking, then L6 (Learning screen live), L7 (code
-  practice), L8's G3 (quast), L9 report; progress in `docs/redesign/slices/l-learning.md`.
-  Kairos now has `after`, `asap`, `term_weekend_bias`, `PlanReq.replan` and an `away` profile.
-- Then the nightly reading digest: spec first.
-- Then a closing pass over the bug-hunt leftovers and gap list (in this session's report).
-- Then his usability backlog (`docs/redesign/usability-backlog.md`, 18 Nov): Home projects list and
-  names, kairos selection jumping, time tracking, learning tasks swamping Tasks, keryx polish, forms.
+- **The plan: `docs/redesign/next-plan.md` (3 Dec, agreed).** Five phases, 26 steps, through specs T
+  (trust), A (alive: moments from every source, margin questions answered, Review) and U (UI with
+  kosmos). First: write spec T. It replaces the old order here and the backlog's.
+- Learning L10 (the record) and L11 (the nightly pass) built 22 to 25 Nov; L12 Review folds into
+  plan step 13.
 
 ## Open
 - The public passphrase now guards mail too: rotate it if it is short or reused.

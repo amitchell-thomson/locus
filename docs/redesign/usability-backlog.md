@@ -1,5 +1,8 @@
 # Usability backlog (his notes, 18 Nov 2026)
 
+**3 Dec: every item here is placed in [`next-plan.md`](next-plan.md)** (by its number in brackets),
+which now sets the order.
+
 Gripes from using locus day to day, written down by Alec on 18 Nov. **Not to be actioned yet**:
 they wait until what is on the plan is done (the OXDAQ plan and cpp-oxdaq curriculum, L4 and L5,
 the nightly reading digest, the closing pass). Then they are the next round of small fixes.

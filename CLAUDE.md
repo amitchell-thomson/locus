@@ -28,6 +28,13 @@ a report at the end of the spec. **Do not start a slice, or a step outside the a
 without his approval.** Decisions go in
 [`docs/decisions/`](docs/decisions/), from `docs/decisions/TEMPLATE.md`.
 
+**THE PLAN NOW (3 Dec 2026): [`docs/redesign/next-plan.md`](docs/redesign/next-plan.md).** Alec's
+agreed route from "working" to "genius": trust first (actions that never vanish), the kosmos/locus
+split, one loop that answers and resurfaces everything he writes or asks (Review), the UI
+redesign, then visible adaptation. A session starting work in this repo begins there: find the
+first unticked step, check its spec (T, A or U) is approved, and if not, write it for his approval
+first. It supersedes the older "next" lists below and in `state.md`.
+
 **Where it stands (16 Nov 2026).** Done: Slice 0, Home live, H1 (the index and its tools), H2
 (what is true now: the facts ledger, records, briefs), C (the cleanup), P (the Canvas pull,
 [`docs/redesign/slices/canvas-pull.md`](docs/redesign/slices/canvas-pull.md)). Next: L

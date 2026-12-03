@@ -355,6 +355,13 @@ says whether it is right. That last check is his, not a test.
   "learning" in a web page is not the item), drops minutes idle past `IDLE_MAX_S` (300 s, still
   the guess: `worked_scan` prints the idle distribution to pick it from once a week is logged),
   and sends kairosd only item spans. It starts logging when taxisd next restarts.
+- 2026-12-03, from his words that day ("sometimes when making a task with no deadline, or with
+  no time to fit it in before that deadline, there was no way to myself force plan the time"):
+  such a task had no ⚑ and no block, so nothing in the calendar to press `a` on. Tasks `t` now
+  opens kairos's more-time prompt for it (`time-task <id>`, 54c2bec): a time places a pinned
+  block there whatever the plan found, a length adds time for the planner, and when the planner
+  still finds no room it says how to place it anyway. The row says "not planned yet · t gives it
+  time" (part of T3's open item: the shortfall shown on the task).
 
 ## Report
 

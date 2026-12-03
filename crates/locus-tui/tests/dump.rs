@@ -150,6 +150,12 @@ fn tasks_page_edits_in_kairos_and_asks_before_dropping() {
         a.note.as_deref(),
         Some(format!("would ask kairos: edit-task {}", first.id).as_str())
     );
+    // t: time for it, in kairos's prompt (3 Dec: a task with no time found for it).
+    key(&mut a, 't');
+    assert_eq!(
+        a.note.as_deref(),
+        Some(format!("would ask kairos: time-task {}", first.id).as_str())
+    );
     key(&mut a, 'x');
     assert!(
         a.note.as_deref().unwrap_or("").contains("x again drops it"),

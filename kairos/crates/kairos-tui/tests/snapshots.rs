@@ -1714,3 +1714,34 @@ fn table_keys_mean_the_same_on_the_calendar() {
     b.key(Key::Char('g'));
     assert_eq!(format!("{:?}", (b.view, b.cursor, b.sel, &b.mode)), before);
 }
+
+#[test]
+fn a_task_with_nothing_on_the_calendar_can_be_given_time_from_locus() {
+    use kairos_tui::app::{Mode, PromptKind};
+    // 3 Dec: "there was no way to myself force plan the time" for a task with no due date, or
+    // none left before it: no ⚑ and no block, so nothing to press `a` on. locus's Tasks `t`
+    // asks for the same prompt ("time-task <id>").
+    let (mut a, _t) = app("2026-10-21T08:00:00+01:00");
+    let mut t = Task::new(
+        "Read the GR paper",
+        "Personal",
+        120,
+        Author::Alec,
+        now("2026-10-12T08:00:00Z"),
+    );
+    t.id = "task-nodue".into();
+    a.tasks = vec![t];
+    a.open_more_time("task-nodue");
+    assert!(
+        matches!(&a.mode, Mode::Prompt(PromptKind::MoreTime { task_id, title }, _) if task_id == "task-nodue" && title == "Read the GR paper"),
+        "{:?}",
+        a.mode
+    );
+    for c in "tomorrow 9:00 2h".chars() {
+        a.key(Key::Char(c));
+    }
+    a.key(Key::Enter);
+    assert!(matches!(a.mode, Mode::Normal), "parsed as a placed block: {:?}", a.mode);
+    a.open_more_time("task-gone");
+    assert!(a.message.clone().is_some_and(|m| m.1 && m.0.contains("task-gone")));
+}

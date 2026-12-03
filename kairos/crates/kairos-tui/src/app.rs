@@ -1524,6 +1524,26 @@ impl App {
         }
     }
 
+    /// Locus's Tasks `t` (3 Dec): the more-time prompt for a task that may have nothing on the
+    /// calendar to press `a` on (no ⚑, no block). A time puts a pinned block there, whatever the
+    /// plan found room for; a length adds that much for the planner.
+    pub fn open_more_time(&mut self, task_id: &str) {
+        match self.tasks.iter().find(|t| t.id == task_id) {
+            Some(t) => {
+                let title = t.title.clone();
+                self.message = None;
+                self.mode = Mode::Prompt(
+                    PromptKind::MoreTime {
+                        task_id: task_id.to_string(),
+                        title,
+                    },
+                    String::new(),
+                );
+            }
+            None => self.set_message(format!("no open task {task_id}"), true),
+        }
+    }
+
     /// `a` given a time, not just a length: a work block for the ⚑'s task placed where he says
     /// (26 Nov 2026: 3 h of B2 left and no block tomorrow morning). "tomorrow 9:00" lasts as long
     /// as what is left, at most 2 h; "tomorrow 9:00 2h" says how long. Pinned, so the planner
@@ -1636,8 +1656,18 @@ impl App {
             };
             let more = crate::form::fmt_minutes(i64::from(m));
             self.update_task_and_report(&task_id.clone(), &req);
-            if let Some((msg, false)) = &self.message {
-                self.message = Some((format!("{msg} · {more} more planned before “{title}”"), false));
+            match &self.message {
+                Some((msg, false)) => {
+                    self.message = Some((format!("{msg} · {more} more planned before “{title}”"), false));
+                }
+                // No room for it (3 Dec): say how to have it anyway.
+                Some((msg, true)) if msg.contains(" · ! ") => {
+                    self.message = Some((
+                        format!("{msg} · a with a time places it anyway: tomorrow 9:00 2h"),
+                        true,
+                    ));
+                }
+                _ => {}
             }
             return;
         }

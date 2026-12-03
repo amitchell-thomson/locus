@@ -198,6 +198,9 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
                 } else if let Some(id) = req.strip_prefix("edit-task ") {
                     app.refresh_remote();
                     app.open_edit_task(id.trim());
+                } else if let Some(id) = req.strip_prefix("time-task ") {
+                    app.refresh_remote();
+                    app.open_more_time(id.trim());
                 } else if let Some((day, uid)) = locus_contract::link::parse_kairos_request(&req) {
                     app.open_day(day, uid.as_deref());
                 }

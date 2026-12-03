@@ -5,7 +5,7 @@ expression: "dump::render(&a, 95, 38).unwrap()"
 ╭ tasks · 1 open ───────────────────────────────────────────────────── + add a task  esc back ╮
 │                                                                                             │
 │  ● Errands                                                                                  │
-│▌    ☐ send HR signed employee form                               10m left · not planned yet │
+│▌    ☐ send HR signed employee form             10m left · not planned yet · t gives it time │
 │                                                                                             │
 │─ done this week · 8 ────────────────────────────────────────────────────────────────────────│
 │     ✓ sat 24  make all events have the ability to be marked attending or not like in… locus │

@@ -21,6 +21,10 @@ pub const KEYS: &[(&str, &str)] = &[
     ("↑ ↓ j k", "walk the open tasks"),
     ("⏎", "its next block (or due day) in kairos"),
     ("s", "start it now (it was n)"),
+    (
+        "t",
+        "give it time in kairos: tomorrow 9:00 2h puts it there, 2h plans it",
+    ),
 ];
 
 /// Ask kairos's window for one of its forms (`add-task [for]`, `edit-task <id>`) and bring it
@@ -244,7 +248,10 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App) {
                 format!("{SEP}next {}", b.format("%a %H:%M").to_string().to_lowercase()),
                 dim(),
             )),
-            None if t.left_min > 0 => right.push(Span::styled(format!("{SEP}not planned yet"), st("peach"))),
+            None if t.left_min > 0 => right.push(Span::styled(
+                format!("{SEP}not planned yet · t gives it time"),
+                st("peach"),
+            )),
             None => {}
         }
         if t.put_off > 0 {
@@ -349,6 +356,14 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
             }
         }
         KeyCode::Char('+') => add_in_kairos(app, t.for_id.clone()),
+        // t: time for a task the planner found none for (no due date, or none left before it,
+        // 3 Dec: "there was no way to myself force plan the time"). kairos's own prompt: a time
+        // places a pinned block there whatever the plan says, a length adds that much to plan.
+        KeyCode::Char('t') => ask_kairos(
+            app,
+            &format!("time-task {}", t.id),
+            format!("giving “{}” time in kairos", t.title),
+        ),
         KeyCode::Char('e') => ask_kairos(
             app,
             &format!("edit-task {}", t.id),

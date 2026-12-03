@@ -242,6 +242,7 @@ fn a_decided_fact_comes_back_with_u_whether_it_was_yes_or_no() {
         fact: Some(id),
         goal: None,
         detail: None,
+        ..Default::default()
     };
     a.fixtures.approve.groups = vec![ApproveGroup {
         kind: ApproveKind::Fact,
@@ -284,6 +285,7 @@ fn plain(text: &str, fact: Option<u64>, changeset: Option<&str>) -> locus_contra
         fact,
         goal: None,
         detail: None,
+        ..Default::default()
     }
 }
 

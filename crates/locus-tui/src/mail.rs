@@ -42,7 +42,9 @@ impl Live {
             .unwrap_or_default()
             .into_iter()
             .flat_map(|v| v.items)
-            .filter(|i| i.proposal.status == ProposalStatus::Open && !i.stale)
+            // A stale one (its thread changed since) is shown, marked, never hidden: hidden, a
+            // refusal for being stale left it open in keryx and gone from here for ever (spec T).
+            .filter(|i| i.proposal.status == ProposalStatus::Open)
             .collect()
     }
 
@@ -108,9 +110,10 @@ pub struct Queue {
 
 /// One decision on its way to keryxd.
 enum Job {
-    Decide(MailDecision, bool),
-    /// A proposal approved as you changed it.
-    Change(String, Action),
+    /// (what, yes, fresh: decided alone on a thread that changed since it was proposed).
+    Decide(MailDecision, bool, bool),
+    /// A proposal approved as you changed it (fresh as above).
+    Change(String, Action, bool),
     /// Put back what a decision did.
     Undo(String),
 }
@@ -127,6 +130,13 @@ struct QueueState {
     undoable: Vec<(String, Vec<String>, String)>,
     /// A note from the worker itself (an undo done).
     said: Option<String>,
+    /// Why keryx said no, per proposal: drawn on the item when it comes back (spec T, D2).
+    refused: HashMap<String, String>,
+    /// A refusal arrived: fetch the list now, so the item is back in a moment, not a minute.
+    wake: bool,
+    /// Each decision's action in the action log (T1): proposal → action id.
+    ids: HashMap<String, String>,
+    actions: locus_contract::actions::ActionLog,
 }
 
 fn decision_id(d: &MailDecision) -> &str {
@@ -140,7 +150,10 @@ const BATCH: usize = 100;
 impl Queue {
     pub fn start(live: std::sync::Arc<Live>) -> Queue {
         let (tx, rx) = std::sync::mpsc::channel::<(Job, String)>();
-        let state = std::sync::Arc::new(std::sync::Mutex::new(QueueState::default()));
+        let state = std::sync::Arc::new(std::sync::Mutex::new(QueueState {
+            actions: locus_contract::actions::ActionLog::open("approve"),
+            ..QueueState::default()
+        }));
         let sent: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>> = Default::default();
         let (st, sent2) = (state.clone(), sent.clone());
         std::thread::spawn(move || {
@@ -155,17 +168,19 @@ impl Queue {
                 let mut others: Vec<(Job, String)> = Vec::new();
                 for (job, what) in jobs {
                     match job {
-                        Job::Decide(MailDecision::Proposal(id), yes) => batch.push((
+                        Job::Decide(MailDecision::Proposal(id), yes, fresh) => batch.push((
                             DecideOne {
                                 proposal: id,
                                 decision: if yes { Decision::Accept } else { Decision::Decline },
+                                fresh,
                             },
                             what,
                         )),
-                        Job::Change(id, a) => batch.push((
+                        Job::Change(id, a, fresh) => batch.push((
                             DecideOne {
                                 proposal: id,
                                 decision: Decision::Change(a),
+                                fresh,
                             },
                             what,
                         )),
@@ -189,14 +204,26 @@ impl Queue {
                         Ok(out) => {
                             let mut by_cs: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
                             for d in out.done {
+                                let action = s.ids.remove(&d.proposal);
+                                let status = match &d.error {
+                                    Some(e) if e.starts_with("already") => "already",
+                                    Some(_) => "refused",
+                                    None => "applied",
+                                };
+                                if let Some(a) = &action {
+                                    s.actions.moment(a, "answer", Some(status), d.error.as_deref(), None);
+                                }
                                 match (d.error, d.changeset) {
                                     (Some(e), _) if e.starts_with("already") => s.done += 1,
                                     (Some(e), _) => {
-                                        s.failed.push((what_of(&d.proposal), e));
+                                        s.failed.push((what_of(&d.proposal), e.clone()));
                                         s.failed_total += 1;
+                                        s.refused.insert(d.proposal.clone(), e);
+                                        s.wake = true;
                                         back.push(d.proposal);
                                     }
                                     (None, cs) => {
+                                        s.refused.remove(&d.proposal);
                                         s.done += 1;
                                         if let Some(cs) = cs {
                                             let w = what_of(&d.proposal);
@@ -215,8 +242,14 @@ impl Queue {
                         }
                         Err(e) => {
                             for (d, w) in chunk {
+                                if let Some(a) = s.ids.remove(&d.proposal) {
+                                    s.actions
+                                        .moment(&a, "answer", Some("failed"), Some(&e.to_string()), None);
+                                }
                                 s.failed.push((w.clone(), e.to_string()));
                                 s.failed_total += 1;
+                                s.refused.insert(d.proposal.clone(), e.to_string());
+                                s.wake = true;
                                 back.push(d.proposal.clone());
                             }
                         }
@@ -232,7 +265,7 @@ impl Queue {
                 }
                 for (job, what) in others {
                     let r = match &job {
-                        Job::Decide(d, yes) => live.decide(d, *yes).map(|_| ()),
+                        Job::Decide(d, yes, _) => live.decide(d, *yes).map(|_| ()),
                         Job::Undo(cs) => live.undo(cs).map(|_| ()),
                         Job::Change(..) => Ok(()),
                     };
@@ -258,25 +291,42 @@ impl Queue {
     }
 
     /// Send a decision; false when the worker is gone (then decide it in place).
-    pub fn push(&self, d: MailDecision, yes: bool, what: String) -> bool {
+    pub fn push(&self, d: MailDecision, yes: bool, what: String, fresh: bool) -> bool {
+        let id = decision_id(&d).to_string();
         if let Ok(mut s) = self.sent.lock() {
-            s.insert(decision_id(&d).to_string());
+            s.insert(id.clone());
         }
+        self.started(&id, if yes { "decide:accept" } else { "decide:decline" });
+        self.tx.send((Job::Decide(d, yes, fresh), what)).is_ok()
+    }
+
+    /// Count a decision in and start its action in the log (T1).
+    fn started(&self, id: &str, what: &str) {
         if let Ok(mut s) = self.state.lock() {
             s.waiting += 1;
+            let a = s.actions.start(what, &[id.to_string()]);
+            s.actions.moment(&a, "sent", None, None, None);
+            s.ids.insert(id.to_string(), a);
         }
-        self.tx.send((Job::Decide(d, yes), what)).is_ok()
+    }
+
+    /// Why keryx said no to each proposal it refused this session.
+    pub fn refused(&self) -> HashMap<String, String> {
+        self.state.lock().map(|s| s.refused.clone()).unwrap_or_default()
+    }
+
+    /// Whether a refusal came since the last call (the list is fetched again at once).
+    pub fn take_wake(&self) -> bool {
+        self.state.lock().is_ok_and(|mut s| std::mem::take(&mut s.wake))
     }
 
     /// Send a proposal approved as you changed it.
-    pub fn push_change(&self, proposal: String, action: Action, what: String) -> bool {
+    pub fn push_change(&self, proposal: String, action: Action, what: String, fresh: bool) -> bool {
         if let Ok(mut s) = self.sent.lock() {
             s.insert(proposal.clone());
         }
-        if let Ok(mut s) = self.state.lock() {
-            s.waiting += 1;
-        }
-        self.tx.send((Job::Change(proposal, action), what)).is_ok()
+        self.started(&proposal, "decide:change");
+        self.tx.send((Job::Change(proposal, action, fresh), what)).is_ok()
     }
 
     /// `u`: put back the newest decision keryx has carried out (a batch is put back whole).
@@ -327,7 +377,7 @@ impl Queue {
         if !s.failed.is_empty() {
             let failed = std::mem::take(&mut s.failed);
             return Some(match failed.as_slice() {
-                [(what, why)] => format!("keryx said no to “{what}”: {why} · it is back in Approve to try again"),
+                [(what, why)] => format!("keryx said no to “{what}”: {why} · it is back in the list, with why"),
                 [(_, why), ..] => format!(
                     "{} failed ({why}) · they are back in Approve to try again",
                     failed.len()
@@ -752,6 +802,8 @@ pub fn apply(fx: &mut Fixtures, proposals: &[ReviewItem], previews: &HashMap<Str
                 reason: i.proposal.reason.clone(),
                 body: pv.body,
             }),
+            stale: i.stale,
+            ..Default::default()
         };
         match groups.iter_mut().find(|(a, _)| *a == action) {
             Some((_, v)) => v.push(item),
@@ -769,6 +821,18 @@ pub fn apply(fx: &mut Fixtures, proposals: &[ReviewItem], previews: &HashMap<Str
                 items,
             },
         );
+    }
+}
+
+/// Put keryx's reasons on the items it refused (spec T, D2): an item comes back in its place
+/// saying why, not silently, and not as if nothing had happened.
+pub fn mark_refused(fx: &mut Fixtures, refused: &HashMap<String, String>) {
+    for g in &mut fx.approve.groups {
+        for it in &mut g.items {
+            if let Some(MailDecision::Proposal(id)) = &it.mail {
+                it.refused = refused.get(id).cloned();
+            }
+        }
     }
 }
 
@@ -808,6 +872,35 @@ mod tests {
         p.proposal.id = id.into();
         p.r#ref = format!("personal:{id}");
         p
+    }
+
+    #[test]
+    fn a_stale_proposal_is_shown_marked_and_a_refusal_comes_back_with_its_reason() {
+        // Spec T, D2 (3 Dec): a stale proposal was filtered out, so one refused for being stale
+        // vanished from Approve while it stayed open in keryx; refusals said nothing on the item.
+        let mut fx = Fixtures::load(&resolve("default")).unwrap();
+        let mut stale = with(Action::Archive, "p-9");
+        stale.stale = true;
+        apply(&mut fx, &[proposal(), stale], &HashMap::new());
+        let items: Vec<&ApproveItem> = fx
+            .approve
+            .groups
+            .iter()
+            .filter(|g| g.kind == ApproveKind::MailFiling)
+            .flat_map(|g| g.items.iter())
+            .collect();
+        assert_eq!(items.len(), 2, "the stale one is listed");
+        assert!(items.iter().any(|i| i.stale));
+        let refused: HashMap<String, String> = [("p-1".to_string(), "nothing done: read-only".to_string())].into();
+        mark_refused(&mut fx, &refused);
+        let it = fx
+            .approve
+            .groups
+            .iter()
+            .flat_map(|g| g.items.iter())
+            .find(|i| i.mail == Some(MailDecision::Proposal("p-1".into())))
+            .unwrap();
+        assert_eq!(it.refused.as_deref(), Some("nothing done: read-only"));
     }
 
     #[test]

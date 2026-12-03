@@ -136,6 +136,7 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
     let db = Db::open_readonly(&path).map_err(|e| e.to_string())?;
     let mut app = App::new(cfg.clone(), db, now(&cfg));
     app.load_seen();
+    app.actions = locus_contract::actions::ActionLog::open("keryx");
     app.drafts_dir = locus_contract::link::state_dir().map(|d| d.join("keryx-drafts"));
     app.thread_read_file = locus_contract::link::state_dir().map(|d| d.join("keryx-thread-read"));
     // What mail is filed for (X7): `d` archives plainly when the taxonomy cannot be read.
@@ -150,7 +151,7 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
         std::thread::spawn(move || {
             while let Ok(job) = job_rx.recv() {
                 let (res, cs) = write::run_job(&client, &job);
-                let touched = [job.hides(), job.shows()].concat();
+                let touched = job.touched();
                 if done_tx.send((touched, res, cs)).is_err() {
                     return;
                 }

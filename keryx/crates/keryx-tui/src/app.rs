@@ -288,6 +288,26 @@ impl Open {
     }
 }
 
+/// How long a change may be answered but not yet in the mirror before the screen stops holding
+/// it and says so (spec T, D1). Mail takes up to 30 s at keryxd's end; this is twice that.
+pub const UNCONFIRMED_AFTER_S: i64 = 60;
+
+/// A change the screen holds until the mirror agrees.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pend {
+    /// The action in the action log.
+    pub id: String,
+    /// What was asked, for the message if it is never confirmed ("archiving", "filing").
+    pub what: String,
+    /// When the key was pressed (Unix seconds, the app's clock).
+    pub at: i64,
+    /// keryxd has answered "done": from here only the mirror is awaited.
+    pub answered: bool,
+}
+
+/// A mark asked for here and not yet in the mirror: the mark (`None`: cleared) and its action.
+pub type PendingMark = (Option<(String, String)>, Pend);
+
 pub struct App {
     pub cfg: Config,
     pub db: Db,
@@ -363,6 +383,19 @@ pub struct App {
     /// Threads taken out of the inbox here, and when: one that comes back with nothing newer
     /// in it was put back by Mail, and the list says so (round 11).
     pub gone: BTreeMap<String, i64>,
+    /// Changes held on screen until the mirror shows them (spec T, D1): thread ref → what was
+    /// asked and when. `hidden` / `shown` say how the list draws them; this says when to stop.
+    pub pend: BTreeMap<String, Pend>,
+    /// While a picker's choice is carried out: the threads it opened on (`targets` uses them).
+    pub pinned: Option<Vec<String>>,
+    /// Threads the mirror confirmed out of the inbox, and their action: a later put-back by
+    /// Mail is logged against it (`back`).
+    pub confirmed: BTreeMap<String, String>,
+    /// Marks (`m`) held on screen until the mirror has them: (account, thread) → the mark asked
+    /// for (`None`: cleared), and the action. A reload re-reads marks and lays these on top.
+    pub pending_marks: BTreeMap<(String, String), PendingMark>,
+    /// What each action did and when (spec T, T1); off in tests.
+    pub actions: locus_contract::actions::ActionLog,
     /// A send in its hold: (changeset id, sends at).
     pub hold: Option<(String, i64)>,
     /// `b`: the list hidden, the message taking the width.
@@ -428,6 +461,11 @@ impl App {
             thread_read_file: None,
             drop_draft: None,
             gone: BTreeMap::new(),
+            pend: BTreeMap::new(),
+            pinned: None,
+            confirmed: BTreeMap::new(),
+            pending_marks: BTreeMap::new(),
+            actions: locus_contract::actions::ActionLog::off(),
             att_sel: 0,
             help_back: None,
             also: BTreeSet::new(),
@@ -486,13 +524,53 @@ impl App {
         }
     }
 
+    /// keryxd answered for the threads `hid`. A refusal or failure puts them back at once, with
+    /// the reason. "Done" does NOT: the screen keeps showing them done until the mirror agrees
+    /// (spec T, D1), because keryxd answers "done" for a Gmail change Mail has not shown yet
+    /// (`actuate.rs`, the 30 s wait), and letting go here drew the thread back for seconds, then
+    /// took it away again: the vanish-and-reappear of 3 Dec.
     pub fn background_done(&mut self, hid: Vec<String>, res: Result<Option<String>, String>) {
+        let now = self.now.timestamp();
+        let mut ids: BTreeSet<String> = BTreeSet::new();
         for r in &hid {
-            self.hidden.remove(r);
-            self.shown.remove(r);
+            if let Some(p) = self.pend.get(r) {
+                ids.insert(p.id.clone());
+            }
+            if let Some((a, t)) = keryx_core::model::parse_thread_ref(r)
+                && let Some((_, p)) = self.pending_marks.get(&(a.to_string(), t.to_string()))
+            {
+                ids.insert(p.id.clone());
+            }
+        }
+        let (status, detail) = match &res {
+            Ok(m) => ("applied", m.clone()),
+            Err(e) => ("refused", Some(e.clone())),
+        };
+        for id in &ids {
+            let at = self.pend.values().find(|p| &p.id == id).map(|p| p.at);
+            let ms = at.map(|t| ((now - t).max(0) as u64) * 1000);
+            self.actions.moment(id, "answer", Some(status), detail.as_deref(), ms);
+        }
+        for r in &hid {
+            let key = keryx_core::model::parse_thread_ref(r).map(|(a, t)| (a.to_string(), t.to_string()));
             if res.is_err() {
                 // Said already, as an error: nothing to notice later.
+                self.hidden.remove(r);
+                self.shown.remove(r);
                 self.gone.remove(r);
+                self.pend.remove(r);
+                if let Some(k) = key {
+                    self.pending_marks.remove(&k);
+                }
+            } else {
+                if let Some(p) = self.pend.get_mut(r) {
+                    p.answered = true;
+                }
+                if let Some(k) = key
+                    && let Some((_, p)) = self.pending_marks.get_mut(&k)
+                {
+                    p.answered = true;
+                }
             }
         }
         match res {
@@ -723,6 +801,7 @@ impl App {
     pub fn reload(&mut self) {
         let keep = self.rows.get(self.sel).map(|r| r.r#ref.clone());
         let f = self.filter();
+        self.settle_pending();
         let res = match &self.search {
             Some(q) => keryx_core::query::parse(q, self.now)
                 .map_err(|e| e.to_string())
@@ -779,8 +858,93 @@ impl App {
         let refs: BTreeSet<String> = self.rows.iter().map(|r| r.r#ref.clone()).collect();
         self.marked.retain(|r| refs.contains(r));
         self.marks = self.db.fors().unwrap_or_default();
+        self.settle_marks();
         self.preview = None;
         self.refresh_open();
+    }
+
+    /// Let go of held changes the mirror now shows (logged `seen`), and of answered ones it has
+    /// not shown within [`UNCONFIRMED_AFTER_S`] (logged `unconfirmed`, and said: the thread is
+    /// drawn where the mirror has it, never silently).
+    fn settle_pending(&mut self) {
+        let now = self.now.timestamp();
+        let mut unconfirmed: Vec<(String, String)> = Vec::new();
+        for (r, p) in std::mem::take(&mut self.pend) {
+            let row =
+                keryx_core::model::parse_thread_ref(&r).and_then(|(a, t)| view::thread_row(&self.db, &self.cfg, a, t));
+            let in_inbox = row.as_ref().map(|x| x.in_inbox);
+            let seen = if self.hidden.contains(&r) {
+                in_inbox != Some(true)
+            } else if self.shown.contains(&r) {
+                in_inbox == Some(true)
+            } else {
+                true
+            };
+            let ms = Some(((now - p.at).max(0) as u64) * 1000);
+            if seen {
+                self.actions.moment(&p.id, "seen", None, None, ms);
+                self.hidden.remove(&r);
+                self.shown.remove(&r);
+                self.confirmed.insert(r, p.id);
+            } else if p.answered && now - p.at > UNCONFIRMED_AFTER_S {
+                self.actions.moment(&p.id, "unconfirmed", None, None, ms);
+                self.hidden.remove(&r);
+                self.shown.remove(&r);
+                // Said here; not again as "Mail put it back".
+                self.gone.remove(&r);
+                unconfirmed.push((p.what, row.map(|x| x.subject).unwrap_or_default()));
+            } else {
+                self.pend.insert(r, p);
+            }
+        }
+        if let Some((what, subject)) = unconfirmed.first() {
+            let more = match unconfirmed.len() {
+                1 => String::new(),
+                n => format!(" and {} more", n - 1),
+            };
+            self.message = Some((
+                format!(
+                    "not confirmed: {what} “{}”{more} hasn't shown in Mail after a minute, so it is listed where Mail has it · try again",
+                    locus_theme::fit(subject, 40)
+                ),
+                true,
+            ));
+        }
+    }
+
+    /// Marks asked for here, laid over the mirror's until it has them (spec T: `m` no longer
+    /// vanishes on the next 2 s reload and comes back when keryxd writes the row).
+    fn settle_marks(&mut self) {
+        let now = self.now.timestamp();
+        let mut lost = 0;
+        for (k, (want, p)) in std::mem::take(&mut self.pending_marks) {
+            let ms = Some(((now - p.at).max(0) as u64) * 1000);
+            if self.marks.get(&k) == want.as_ref() {
+                self.actions.moment(&p.id, "seen", None, None, ms);
+            } else if p.answered && now - p.at > UNCONFIRMED_AFTER_S {
+                self.actions.moment(&p.id, "unconfirmed", None, None, ms);
+                lost += 1;
+            } else {
+                match &want {
+                    Some(m) => {
+                        self.marks.insert(k.clone(), m.clone());
+                    }
+                    None => {
+                        self.marks.remove(&k);
+                    }
+                }
+                self.pending_marks.insert(k, (want, p));
+            }
+        }
+        if lost > 0 {
+            self.message = Some((
+                format!(
+                    "not confirmed: {lost} mark{} didn't reach keryx · m again",
+                    if lost == 1 { "" } else { "s" }
+                ),
+                true,
+            ));
+        }
     }
 
     /// A thread archived here that is back in the inbox with nothing newer in it: Mail accepted
@@ -790,6 +954,8 @@ impl App {
     fn note_put_back(&mut self) {
         let now = self.now.timestamp();
         self.gone.retain(|_, t| now - *t < 600);
+        let gone = &self.gone;
+        self.confirmed.retain(|r, _| gone.contains_key(r));
         if self.view != View::Inbox || self.search.is_some() {
             return;
         }
@@ -817,6 +983,10 @@ impl App {
         ));
         for (r, _, _) in back {
             self.gone.remove(&r);
+            if let Some(id) = self.confirmed.remove(&r) {
+                self.actions
+                    .moment(&id, "back", None, Some("Mail put it back in the inbox"), None);
+            }
         }
     }
 

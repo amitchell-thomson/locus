@@ -300,6 +300,8 @@ fn local_patches_survive_a_stale_reload() {
         inst: Some(moved),
         made: chrono::Utc::now(),
         until: chrono::Utc::now() + chrono::Duration::seconds(90),
+        answered: None,
+        action: None,
     });
     // A reload that still has the old copy (the local copy not caught up yet).
     let stale = a.index.clone();
@@ -313,8 +315,14 @@ fn local_patches_survive_a_stale_reload() {
     // kairosd's index, requested before the change was made, can't show it either…
     a.set_server_index(stale.clone(), chrono::Utc::now() - chrono::Duration::seconds(5));
     assert_eq!(key_of(&a).as_deref(), Some("OQTS"));
-    // …one requested after it is the truth (here: the change didn't happen).
-    a.set_server_index(stale, chrono::Utc::now() + chrono::Duration::seconds(1));
+    // …nor can one requested after it but before kairosd answered the write (spec T: this
+    // put a held move back where it was, then forward again)…
+    a.set_server_index(stale.clone(), chrono::Utc::now() + chrono::Duration::seconds(1));
+    assert_eq!(key_of(&a).as_deref(), Some("OQTS"));
+    // …one requested after the answer is the truth (here: the change didn't happen).
+    let answered = chrono::Utc::now();
+    a.patches[0].answered = Some(answered);
+    a.set_server_index(stale, answered + chrono::Duration::seconds(1));
     assert_eq!(key_of(&a), squash.key);
     assert!(a.patches.is_empty());
 }
@@ -1401,6 +1409,79 @@ fn a_run_of_nudges_is_one_write_sent_when_the_keys_stop() {
     a.key(Key::Down);
     assert!(a.held.is_none());
     assert_eq!(a.deferred.len(), 1, "one write for the run");
+}
+
+#[test]
+fn a_poll_during_a_held_move_does_not_put_it_back() {
+    // Spec T (3 Dec): kairosd's 3 s index, asked for while the arrows were held (or before the
+    // write was answered), dropped the move: the block snapped back, then jumped forward again.
+    let (mut a, _t) = app("2026-10-21T08:00:00+01:00");
+    a.daemon = Some(kairos_store::client::Daemon::new("http://127.0.0.1:9", "t").unwrap());
+    a.key(Key::Tab);
+    a.sel = a
+        .day_clusters(a.cursor)
+        .iter()
+        .position(|c| c.primary.meta.task_id.as_deref() == Some("task-b4"))
+        .expect("B4 block on Wed");
+    let stale = a.index.clone();
+    let (s0, _) = a.selected().unwrap().primary.span.bounds(a.tz);
+    a.key(Key::ShiftDown);
+    // A poll requested after the key, answered with the old position.
+    a.set_server_index(stale.clone(), chrono::Utc::now() + chrono::Duration::seconds(1));
+    let (s1, _) = a.selected().unwrap().primary.span.bounds(a.tz);
+    assert_eq!(s1 - s0, chrono::Duration::minutes(30), "held: stays where you put it");
+    // Released and sent, not yet answered: still held on screen.
+    a.release_held();
+    a.set_server_index(stale, chrono::Utc::now() + chrono::Duration::seconds(2));
+    let (s2, _) = a.selected().unwrap().primary.span.bounds(a.tz);
+    assert_eq!(s2, s1, "sent, not answered: still where you put it");
+}
+
+#[test]
+fn a_held_run_moves_only_the_item_it_started_on() {
+    // Backlog 5: "my selection jumps to a different thing and I end up moving something I did
+    // not want to". Whatever the list does under the keys, the run moves its own item.
+    let (mut a, _t) = app("2026-10-21T08:00:00+01:00");
+    a.daemon = Some(kairos_store::client::Daemon::new("http://127.0.0.1:9", "t").unwrap());
+    a.key(Key::Tab);
+    a.sel = a
+        .day_clusters(a.cursor)
+        .iter()
+        .position(|c| c.primary.meta.task_id.as_deref() == Some("task-b4"))
+        .expect("B4 block on Wed");
+    let uid = a.selected().unwrap().primary.uid;
+    a.key(Key::ShiftDown);
+    // The selection slides onto another item (a reload reordered the day).
+    let n = a.day_clusters(a.cursor).len();
+    a.sel = (a.sel + 1) % n;
+    assert_ne!(a.selected().unwrap().primary.uid, uid);
+    a.key(Key::ShiftDown);
+    assert_eq!(a.held.as_ref().unwrap().orig.uid, uid, "still the run's item");
+    assert!(a.deferred.is_empty(), "no other item's move was sent");
+}
+
+#[test]
+fn a_lost_selection_moves_nothing() {
+    let (mut a, _t) = app("2026-10-21T08:00:00+01:00");
+    a.daemon = Some(kairos_store::client::Daemon::new("http://127.0.0.1:9", "t").unwrap());
+    a.key(Key::Tab);
+    a.sel = a
+        .day_clusters(a.cursor)
+        .iter()
+        .position(|c| c.primary.meta.task_id.as_deref() == Some("task-b4"))
+        .expect("B4 block on Wed");
+    let uid = a.selected().unwrap().primary.uid;
+    // A replan made the block anew: its uid is gone from the index.
+    let mut idx = a.index.clone();
+    idx.instances.retain(|i| i.uid != uid);
+    a.set_index(idx);
+    assert!(a.selected().is_none(), "nothing selected, not the neighbour");
+    a.key(Key::ShiftDown);
+    assert!(a.held.is_none() && a.deferred.is_empty(), "nothing moved");
+    assert!(a.message.as_ref().unwrap().0.contains("select it again"));
+    // Any other key ends it.
+    a.key(Key::Down);
+    assert!(!a.sel_lost);
 }
 
 #[test]

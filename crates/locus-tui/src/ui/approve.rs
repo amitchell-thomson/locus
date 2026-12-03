@@ -273,9 +273,15 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App) {
                 left.push(Span::styled(format!("{wcut}{} ", " ".repeat(pad)), bold(base)));
             }
             left.push(Span::styled(what, base));
-            let right = match mark {
-                Some(Mark::Approved) => vec![Span::styled("approved ", st("green"))],
-                Some(Mark::Rejected) => vec![Span::styled("refused ", st("red"))],
+            let right = match (mark, &it.refused) {
+                (Some(Mark::Approved), _) => vec![Span::styled("approved ", st("green"))],
+                (Some(Mark::Rejected), _) => vec![Span::styled("refused ", st("red"))],
+                // Said on the item, in its place (spec T, D2).
+                (_, Some(why)) => vec![Span::styled(
+                    format!("keryx said no: {} ", crate::ui::truncate(why, 40)),
+                    st("red"),
+                )],
+                (_, None) if it.stale => vec![Span::styled("changed since · y decides it as it is ", st("yellow"))],
                 _ => vec![],
             };
             let line = row(left, right, list_r.width);
@@ -432,7 +438,7 @@ fn change_item(app: &mut App, at: (usize, usize), action: keryx_store::state::Ac
     };
     let sent = match (&app.mail_queue, app.mail.clone()) {
         (Some(q), _) => {
-            q.push_change(id, action, it.text.clone());
+            q.push_change(id, action, it.text.clone(), it.stale);
             app.mail_decided_at = Some(std::time::Instant::now());
             Ok(format!("→ {label}: on its way ({} with keryx)", q.waiting()))
         }
@@ -1101,7 +1107,9 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
                 // Off the key's path: the item goes now, keryxd catches up behind.
                 let what = text.clone();
                 let action = to.clone().unwrap_or_default();
-                q.push(m, c == 'y', what);
+                // Decided alone: a stale one is decided on its thread as it is now (D2).
+                let fresh = app.fixtures.approve.groups[g].items[i].stale;
+                q.push(m, c == 'y', what, fresh);
                 let waiting = q.waiting();
                 app.mail_decided_at = Some(std::time::Instant::now());
                 app.fixtures.approve.groups[g].items.remove(i);
@@ -1265,17 +1273,31 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
                         && let Some(grp) = app.fixtures.approve.groups.get(g)
                         && grp.items.iter().any(|i| i.mail.is_some())
                     {
+                        // Y skips what changed since it was proposed: those stay, each to be
+                        // decided alone (keryxd would refuse them in a pile anyway).
                         let all: Vec<_> = grp
                             .items
                             .iter()
+                            .filter(|i| !i.stale)
                             .filter_map(|i| Some((i.mail.clone()?, i.text.clone())))
                             .collect();
                         for (m, what) in &all {
-                            q.push(m.clone(), true, what.clone());
+                            q.push(m.clone(), true, what.clone(), false);
                         }
                         app.mail_decided_at = Some(std::time::Instant::now());
-                        app.fixtures.approve.groups.remove(g);
-                        app.note = Some(format!("approved the group: {} on their way to keryx", all.len()));
+                        app.fixtures.approve.groups[g]
+                            .items
+                            .retain(|i| i.stale || i.mail.is_none());
+                        let left = app.fixtures.approve.groups[g].items.len();
+                        app.fixtures.approve.groups.retain(|x| !x.items.is_empty());
+                        app.note = Some(if left > 0 {
+                            format!(
+                                "approved the group: {} on their way to keryx · {left} changed since, left to decide one by one",
+                                all.len()
+                            )
+                        } else {
+                            format!("approved the group: {} on their way to keryx", all.len())
+                        });
                         return true;
                     }
                     if let (Some(live), Some(g)) = (app.mail.clone(), group.parse::<usize>().ok())

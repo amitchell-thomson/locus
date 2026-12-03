@@ -1225,17 +1225,45 @@ fn x_twice_throws_a_kept_draft_away() {
     assert!(render_to_string(&mut a, 90, 6).contains("no drafts"));
 }
 
+/// The mirror's word on a thread: in the inbox or not (what keryxd writes when Mail shows it).
+fn mirror_inbox(a: &App, r: &str, on: bool) {
+    let (acc, tid) = keryx_core::model::parse_thread_ref(r).unwrap();
+    a.db.conn()
+        .execute_batch(&format!(
+            "UPDATE messages SET in_inbox = {} WHERE account = '{acc}' AND thread_id = '{tid}'",
+            on as i64
+        ))
+        .unwrap();
+}
+
 #[test]
-fn a_thread_mail_puts_back_in_the_inbox_is_said_not_silent() {
+fn a_done_archive_stays_gone_until_the_mirror_shows_it() {
+    // Spec T, D1: keryxd answers "done" for a Gmail change Mail has not shown yet. Letting go
+    // on that answer drew the thread back for seconds, then took it away again (3 Dec).
     let (mut a, _f) = app();
     let (tx, rx) = std::sync::mpsc::channel();
     a.background = Some(tx);
     let lab = select(&mut a, "Lab partner for Thursday?");
     keys(&mut a, &[Key::Char('a')]);
     let job = rx.try_recv().unwrap();
-    assert!(!a.rows.iter().any(|r| r.r#ref == lab));
-    // keryxd said done, and the fake mirror still has it in the inbox: Mail put it back.
     a.background_done(job.hides(), Ok(None));
+    assert!(
+        !a.rows.iter().any(|r| r.r#ref == lab),
+        "answered, not yet seen: still gone"
+    );
+    a.reload();
+    assert!(
+        !a.rows.iter().any(|r| r.r#ref == lab),
+        "a reload does not bring it back"
+    );
+    // The mirror shows it: let go, and nothing to say.
+    mirror_inbox(&a, &lab, false);
+    a.reload();
+    assert!(a.pend.is_empty() && a.hidden.is_empty());
+    assert!(!a.rows.iter().any(|r| r.r#ref == lab));
+    // Mail then puts it back with nothing newer in it: said, not silent.
+    mirror_inbox(&a, &lab, true);
+    a.reload();
     assert!(a.rows.iter().any(|r| r.r#ref == lab));
     let (said, err) = a.message.clone().unwrap();
     assert!(
@@ -1246,11 +1274,105 @@ fn a_thread_mail_puts_back_in_the_inbox_is_said_not_silent() {
     a.message = None;
     a.reload();
     assert!(a.message.is_none());
-    // Back because something newer came is not Mail's doing.
-    let row_date = a.rows.iter().find(|r| r.r#ref == lab).unwrap().date;
-    a.gone.insert(lab, row_date - 1);
+}
+
+#[test]
+fn a_done_archive_the_mirror_never_shows_is_said_after_a_minute() {
+    let (mut a, _f) = app();
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.background = Some(tx);
+    let lab = select(&mut a, "Lab partner for Thursday?");
+    keys(&mut a, &[Key::Char('a')]);
+    let job = rx.try_recv().unwrap();
+    a.background_done(job.hides(), Ok(None));
+    a.now += chrono::Duration::seconds(30);
     a.reload();
-    assert!(a.message.is_none());
+    assert!(!a.rows.iter().any(|r| r.r#ref == lab), "still held at 30 s");
+    a.now += chrono::Duration::seconds(31);
+    a.reload();
+    assert!(a.rows.iter().any(|r| r.r#ref == lab), "listed where Mail has it");
+    let (said, err) = a.message.clone().unwrap();
+    assert!(
+        err && said.contains("not confirmed") && said.contains("Lab partner"),
+        "{said}"
+    );
+}
+
+#[test]
+fn an_archive_refused_for_every_thread_comes_back_with_the_reason() {
+    let (mut a, _f) = app();
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.background = Some(tx);
+    let lab = select(&mut a, "Lab partner for Thursday?");
+    keys(&mut a, &[Key::Char('a')]);
+    let job = rx.try_recv().unwrap();
+    let req = match &job {
+        keryx_tui::write::Job::Triage { req, .. } => req.clone(),
+        j => panic!("{j:?}"),
+    };
+    let out = TriageOutcome {
+        applied: None,
+        review_id: None,
+        proposed: 0,
+        skipped: vec![(lab.clone(), "OQTS shared is read-only in keryx".into())],
+        summary: String::new(),
+    };
+    let res = keryx_tui::write::triage_result(&req, &job, out);
+    assert!(res.is_err(), "nothing done is a refusal");
+    a.background_done(job.hides(), res);
+    assert!(a.rows.iter().any(|r| r.r#ref == lab), "back at once");
+    assert!(a.message.as_ref().unwrap().0.contains("read-only"));
+}
+
+#[test]
+fn a_mark_survives_reloads_until_keryx_has_it() {
+    let (mut a, _f) = app();
+    with_taxonomy(&mut a);
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.background = Some(tx);
+    let lab = select(&mut a, "Lab partner for Thursday?");
+    keys(&mut a, &[Key::Char('m')]);
+    for c in "b14".chars() {
+        a.key(Key::Char(c));
+    }
+    keys(&mut a, &[Key::Enter]);
+    a.run_deferred();
+    let job = rx.try_recv().unwrap();
+    let (acc, tid) = keryx_core::model::parse_thread_ref(&lab).unwrap();
+    let key = (acc.to_string(), tid.to_string());
+    // The 2 s poll before keryxd writes the row: the mark stays (it used to vanish here).
+    a.reload();
+    assert!(a.marks.contains_key(&key), "held over the reload");
+    a.background_done(job.touched(), Ok(None));
+    a.reload();
+    assert!(a.marks.contains_key(&key));
+    a.db.set_for(acc, tid, Some(("item", "b14", "B14")), 0).unwrap();
+    a.reload();
+    assert!(a.pending_marks.is_empty(), "seen: let go");
+    assert!(a.marks.contains_key(&key));
+}
+
+#[test]
+fn the_for_picker_acts_on_the_thread_it_opened_on() {
+    // Spec T, T3 (backlog 8, "drops my assignment"): a reload while the picker was open moved
+    // the selection to the next row, and the choice went there.
+    let (mut a, f) = app();
+    with_taxonomy(&mut a);
+    let lab = select(&mut a, "Lab partner for Thursday?");
+    keys(&mut a, &[Key::Char('f')]);
+    for c in "b14".chars() {
+        a.key(Key::Char(c));
+    }
+    // The list moves under the open picker.
+    a.sel = (a.sel + 1) % a.rows.len();
+    assert_ne!(a.rows[a.sel].r#ref, lab);
+    keys(&mut a, &[Key::Enter]);
+    assert_eq!(
+        f.take(),
+        vec![format!(
+            r#"triage {{"action":"file","key":"Studies","item":"b14"}} ["{lab}"]"#
+        )]
+    );
 }
 
 #[test]

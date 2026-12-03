@@ -109,6 +109,7 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
     let mut app = load(cfg.clone(), &path, now)?;
     app.uselog = locus_contract::uselog::UseLog::new(locus_contract::uselog::default_path());
     app.uselog.record(&format!("calendar:{}", app.view.name()), "open");
+    app.actions = locus_contract::actions::ActionLog::open("kairos");
     app.daemon = Daemon::from_config(&cfg).ok().map(|d| d.interactive(true));
     app.links = true;
     let (tx, rx) = mpsc::channel::<()>();

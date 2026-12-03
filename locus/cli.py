@@ -606,6 +606,36 @@ def cmd_heuris_push(args) -> None:
         sys.exit(1)
 
 
+def cmd_actions(args) -> None:
+    """What each action in the windows did and when (spec T, T1): local only."""
+    from datetime import datetime, timezone
+
+    from locus.observe import actions
+
+    now = datetime.now(timezone.utc).astimezone()
+    try:
+        since = actions.parse_since(args.since, now)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        sys.exit(2)
+    acts = actions.read(since=since)
+    if args.app:
+        acts = [a for a in acts if a.app == args.app]
+    if not acts:
+        print(f"no actions logged yet in {actions.log_path()}")
+        return
+    if args.lag:
+        rows = actions.lag_table(acts)
+        if not rows:
+            print("no key-to-paint timings logged yet")
+            return
+        print(f"{'window':<10} {'keys':>6} {'p50 ms':>8} {'p95 ms':>8}")
+        for app_, n, p50, p95 in rows:
+            print(f"{app_:<10} {n:>6} {p50:>8} {p95:>8}")
+        return
+    print(actions.render(acts, problems_only=args.problems))
+
+
 def cmd_mcp_log(args) -> None:
     """What the MCP server was actually asked to do — the answer to a bare "Tool execution failed".
 
@@ -1657,6 +1687,16 @@ def main(argv=None) -> None:
     pml.add_argument("--errors", action="store_true", help="only calls that failed")
     pml.add_argument("--traceback", action="store_true", help="print stored tracebacks in full")
     pml.set_defaults(func=cmd_mcp_log)
+
+    pac = sub.add_parser(
+        "actions",
+        help="what each archive, file, mark, move and Approve decision did, and when (spec T)",
+    )
+    pac.add_argument("--since", help="only actions since 30m, 2h, 1d ...")
+    pac.add_argument("--app", choices=["keryx", "kairos", "approve"], help="one window only")
+    pac.add_argument("--problems", action="store_true", help="only actions that went wrong")
+    pac.add_argument("--lag", action="store_true", help="key-to-paint per window (p50, p95)")
+    pac.set_defaults(func=cmd_actions)
 
 
     pfs = sub.add_parser("files", help="keep ~/files and the tablet one folder tree")

@@ -75,6 +75,33 @@ impl Job {
         )
     }
 
+    /// Every thread the job is about: what it hides, shows or marks (the worker answers for these).
+    pub fn touched(&self) -> Vec<String> {
+        match self {
+            Job::MarkFor(refs, _) => refs.clone(),
+            _ => [self.hides(), self.shows()].concat(),
+        }
+    }
+
+    /// The action's name in the action log (spec T, T1).
+    pub fn label(&self) -> String {
+        match self {
+            Job::Triage { req, .. } => match &req.intent {
+                Intent::File { key, item } => format!("file:{}", item.as_deref().unwrap_or(key)),
+                i => i.verb().to_string(),
+            },
+            Job::UndoMove { .. } | Job::UndoLast | Job::Undo(_) => "undo".into(),
+            Job::MarkFor(_, id) => format!("mark:{}", id.as_deref().unwrap_or("none")),
+            Job::Tag(_) => "tag".into(),
+            Job::Untag(_) => "untag".into(),
+            j => format!("{j:?}")
+                .split(['(', ' ', '{'])
+                .next()
+                .unwrap_or("job")
+                .to_lowercase(),
+        }
+    }
+
     /// The threads a change puts back in the inbox, shown there until keryxd answers.
     pub fn shows(&self) -> Vec<String> {
         match self {
@@ -118,6 +145,11 @@ pub fn run_job(d: &dyn keryx_store::client::Daemon, job: &Job) -> (Result<Option
     (run_one(d, job), None)
 }
 
+/// What the screen says of keryxd's answer to a triage: `Err` when nothing was done (spec T).
+pub fn triage_result(req: &TriageReq, job: &Job, o: keryx_store::api::TriageOutcome) -> Result<Option<String>, String> {
+    triage_message(req, job, o)
+}
+
 fn triage_message(req: &TriageReq, job: &Job, o: keryx_store::api::TriageOutcome) -> Result<Option<String>, String> {
     let quiet = matches!(job, Job::Triage { quiet: true, .. });
     match &o.applied {
@@ -133,7 +165,14 @@ fn triage_message(req: &TriageReq, job: &Job, o: keryx_store::api::TriageOutcome
             } else {
                 String::new()
             };
-            Ok(Some(format!("{}: {why}{more}", req.intent.verb())))
+            let said = format!("{}: {why}{more}", req.intent.verb());
+            // Nothing was done to any of them: a refusal, so the screen puts them back with
+            // the reason (spec T, T2), never holds them as done. Some done: the rest is a note.
+            if o.skipped.len() >= req.refs.len() && o.proposed == 0 {
+                Err(said)
+            } else {
+                Ok(Some(said))
+            }
         }
         _ => Ok((!quiet).then_some(o.summary)),
     }
@@ -233,6 +272,9 @@ impl App {
     /// The threads a triage key acts on: marked rows, else the open thread,
     /// else the selected row.
     pub fn targets(&self) -> Vec<String> {
+        if let Some(p) = &self.pinned {
+            return p.clone();
+        }
         if !self.marked.is_empty() {
             return self.marked.iter().cloned().collect();
         }
@@ -434,18 +476,39 @@ impl App {
             let (bg, rest): (Vec<Job>, Vec<Job>) = jobs.into_iter().partition(Job::is_background);
             let mut gone = false;
             for j in bg {
+                // Every change is an action in the log (T1), held on screen until the mirror
+                // shows it (T2, D1).
+                let id = self.actions.start(&j.label(), &j.touched());
+                self.actions.moment(&id, "sent", None, None, None);
+                let pend = crate::app::Pend {
+                    id,
+                    what: j.label(),
+                    at: self.now.timestamp(),
+                    answered: false,
+                };
                 for r in j.hides() {
                     if self.archives_off(std::slice::from_ref(&r)).is_some() {
                         continue;
                     }
                     self.shown.remove(&r);
                     self.gone.insert(r.clone(), self.now.timestamp());
+                    self.pend.insert(r.clone(), pend.clone());
                     gone |= self.hidden.insert(r);
                 }
                 for r in j.shows() {
                     self.gone.remove(&r);
                     self.hidden.remove(&r);
+                    self.pend.insert(r.clone(), pend.clone());
                     gone |= self.shown.insert(r);
+                }
+                if let Job::MarkFor(refs, _) = &j {
+                    for r in refs {
+                        if let Some((a, t)) = keryx_core::model::parse_thread_ref(r) {
+                            let key = (a.to_string(), t.to_string());
+                            let want = self.marks.get(&key).cloned();
+                            self.pending_marks.insert(key, (want, pend.clone()));
+                        }
+                    }
                 }
                 let _ = tx.send(j);
             }

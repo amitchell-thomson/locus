@@ -76,7 +76,7 @@ pub struct MailDate {
     pub choices: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ApproveItem {
     pub text: String,
@@ -106,6 +106,14 @@ pub struct ApproveItem {
     /// What the detail pane shows for it (10 Nov: "easier to review the individual actions").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<ApproveDetail>,
+    /// For a mail item: the thread changed after it was proposed (a reply came). Shown, never
+    /// hidden (spec T, D2); `y` on it alone decides on the thread as it is now, `Y` skips it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
+    /// Why the app said no the last time this was decided: kept on the item, in its place
+    /// (spec T, D2), instead of the item vanishing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
 }
 
 /// One approve item, laid out for reviewing: the action first, then whom and what it is about,

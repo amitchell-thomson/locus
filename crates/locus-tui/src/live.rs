@@ -534,6 +534,7 @@ pub fn apply_learning_approve(fx: &mut Fixtures, l: &locus_contract::Learning) {
                         tops.join("\n")
                     ),
                 }),
+                ..Default::default()
             }
         })
         .collect();
@@ -583,6 +584,7 @@ pub fn apply_facts(fx: &mut Fixtures, facts: &FactsLive) {
                     f.quote.clone().unwrap_or_default()
                 ),
             }),
+            ..Default::default()
         })
         .collect();
     if !items.is_empty() {

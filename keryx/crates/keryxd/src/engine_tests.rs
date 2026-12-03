@@ -1568,6 +1568,7 @@ fn many_decisions_are_carried_out_as_one_batch() {
     };
     let (pa, pb, pc) = (id(&e, &a), id(&e, &b), id(&e, &c));
     let one = |p: &str, d: Decision| DecideOne {
+        fresh: false,
         proposal: p.into(),
         decision: d,
     };
@@ -1706,6 +1707,7 @@ fn a_proposal_whose_thread_changed_is_not_applied() {
     let out = e
         .decide_many(
             vec![DecideOne {
+                fresh: false,
                 proposal: pid,
                 decision: Decision::Accept,
             }],
@@ -1714,4 +1716,69 @@ fn a_proposal_whose_thread_changed_is_not_applied() {
         .unwrap();
     assert!(out.done[0].error.is_some());
     assert!(in_inbox(&e, &b), "a person's new reply was archived unseen");
+}
+
+// ---------------- spec T (3 Dec): decisions that never vanish ----------------
+
+/// A stale proposal is refused for a plain accept, and carried out on the thread as it is now
+/// when Alec decides it alone, having seen that it changed (`fresh`, D2).
+#[test]
+fn a_stale_proposal_decided_alone_and_fresh_is_carried_out() {
+    let (mut e, _) = engine();
+    let b = r(&e, "Coursework submission portal");
+    let rid = propose(&mut e, vec![(b.clone(), Action::Archive)]);
+    let mut m = thread(&e, &b)[0].clone();
+    m.source_id = "late1".into();
+    m.message_id = "late1@x".into();
+    m.date = NOW + 60;
+    e.db.upsert(&m, Raw::None, keryx_core::text::TEXT_VERSION).unwrap();
+    let pid = e.review(&rid).unwrap().items[0].proposal.id.clone();
+    let one = |fresh: bool| DecideOne {
+        proposal: pid.clone(),
+        decision: Decision::Accept,
+        fresh,
+    };
+    let out = e.decide_many(vec![one(false)], Who::ALEC).unwrap();
+    assert!(out.done[0].error.as_deref().is_some_and(|x| x.contains("changed")));
+    assert!(in_inbox(&e, &b));
+    let out = e.decide_many(vec![one(true)], Who::ALEC).unwrap();
+    assert!(out.done[0].error.is_none(), "{:?}", out.done);
+    assert!(!in_inbox(&e, &b));
+}
+
+/// Accepting a proposal that keryx cannot carry out (an account it may not archive on) is a
+/// refusal with the reason, and the proposal stays open; it used to be recorded accepted while
+/// the mail stayed in the inbox (3 Dec: 23 such threads on OQTS shared).
+#[test]
+fn an_accept_that_changes_nothing_is_refused_and_stays_open() {
+    let (mut e, _) = engine();
+    let lab = r(&e, "Lab partner for Thursday?");
+    let (a, _) = parse_thread_ref(&lab).unwrap();
+    let a = a.to_string();
+    let rid = propose(&mut e, vec![(lab.clone(), Action::Archive)]);
+    for acc in &mut e.cfg.accounts {
+        if acc.id == a {
+            acc.archives = false;
+        }
+    }
+    let pid = e.review(&rid).unwrap().items[0].proposal.id.clone();
+    let out = e
+        .decide_many(
+            vec![DecideOne {
+                proposal: pid.clone(),
+                decision: Decision::Accept,
+                fresh: false,
+            }],
+            Who::ALEC,
+        )
+        .unwrap();
+    assert!(
+        out.done[0]
+            .error
+            .as_deref()
+            .is_some_and(|x| x.starts_with("nothing done")),
+        "{:?}",
+        out.done
+    );
+    assert_eq!(e.review(&rid).unwrap().items[0].proposal.status, ProposalStatus::Open);
 }

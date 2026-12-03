@@ -9,6 +9,7 @@
 //! Every struct refuses unknown fields: a backend that renames a field fails loudly at the
 //! boundary rather than leaving a section silently empty (CLAUDE.md §3).
 
+pub mod actions;
 pub mod approve;
 pub mod common;
 pub mod fors;

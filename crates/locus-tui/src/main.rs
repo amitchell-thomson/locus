@@ -526,6 +526,10 @@ fn run(mut app: App) -> Result<()> {
                 locus_tui::calendar::apply_tasks(&mut app.fixtures, &tasks);
                 refreshed = true;
             }
+            if app.mail_queue.as_ref().is_some_and(|q| q.take_wake()) {
+                // A refusal: fetch now, so the item is back in a moment.
+                wake.fetch_add(1, Ordering::Relaxed);
+            }
             if let Some(n) = app.mail_queue.as_ref().and_then(|q| q.take_note()) {
                 app.note = Some(n);
                 dirty = true;
@@ -556,6 +560,10 @@ fn run(mut app: App) -> Result<()> {
                     proposals.retain(|p| !q.was_sent(&p.proposal.id));
                 }
                 locus_tui::mail::apply(&mut app.fixtures, &proposals, &previews);
+                // What keryx refused comes back with its reason on it (spec T, D2).
+                if let Some(q) = &app.mail_queue {
+                    locus_tui::mail::mark_refused(&mut app.fixtures, &q.refused());
+                }
                 if let Some(n) = need {
                     locus_tui::mail::apply_counts(&mut app.fixtures, n);
                 }

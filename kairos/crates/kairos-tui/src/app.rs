@@ -151,6 +151,13 @@ pub struct LocalPatch {
     pub inst: Option<Instance>,
     pub made: DateTime<Utc>,
     pub until: DateTime<Utc>,
+    /// When kairosd answered the write behind it; `None` while it is held or not yet sent.
+    /// Only an index requested AFTER the answer can say the change did not happen (spec T,
+    /// 3 Dec): one requested during a held move, or between the last key and the write, put
+    /// the block back where it was, then forward again: the vanish-and-reappear.
+    pub answered: Option<DateTime<Utc>>,
+    /// The action in the action log (T1), if it is one.
+    pub action: Option<String>,
 }
 
 /// Work to run right after the next frame is drawn (server round trips), so
@@ -168,6 +175,10 @@ pub struct HeldTime {
     /// The new end, if its length changed.
     pub end: Option<DateTime<Utc>>,
     pub last: std::time::Instant,
+    /// The action in the action log (T1).
+    pub action: String,
+    /// When the first key of the run was pressed.
+    pub began: std::time::Instant,
 }
 
 /// How long the arrows must rest before a held move is written.
@@ -176,6 +187,12 @@ pub const HOLD_QUIET: std::time::Duration = std::time::Duration::from_millis(400
 pub struct App {
     pub cfg: Config,
     pub patches: Vec<LocalPatch>,
+    /// The item being moved left the day it was on and could not be found again (a replan made
+    /// it anew): nothing is selected until a key other than a move, so a held ⇧-arrow can
+    /// never move the neighbour that slid into its place (spec T, T3; backlog 5).
+    pub sel_lost: bool,
+    /// What each action did and when (spec T, T1); off in tests.
+    pub actions: locus_contract::actions::ActionLog,
     /// (uid, blocking, made, until): Family "block my time" flags set from the TUI.
     pub blocking_overrides: Vec<(String, bool, DateTime<Utc>, DateTime<Utc>)>,
     /// (uid, not going, made, until): "not going" set from the TUI on your own events.
@@ -316,6 +333,8 @@ impl App {
             day_top: std::cell::Cell::new(None),
             grid: std::cell::Cell::new((0, 24 * 60, 0, 24 * 60)),
             patches: Vec::new(),
+            sel_lost: false,
+            actions: locus_contract::actions::ActionLog::off(),
             blocking_overrides: Vec::new(),
             going_overrides: Vec::new(),
             deferred: Vec::new(),
@@ -401,6 +420,9 @@ impl App {
     }
 
     pub fn selected(&self) -> Option<Cluster> {
+        if self.sel_lost {
+            return None;
+        }
         match self.view {
             View::Agenda => self.agenda_rows().into_iter().nth(self.sel).map(|(_, c)| c),
             View::Week | View::Day | View::Month => self.day_clusters(self.cursor).into_iter().nth(self.sel),
@@ -511,7 +533,29 @@ impl App {
     /// An index fetched from kairosd, requested at `requested`: it shows
     /// every change finished before then, so local patches made earlier go.
     pub fn set_server_index(&mut self, idx: Index, requested: DateTime<Utc>) {
-        self.patches.retain(|p| p.made >= requested);
+        let held = self.held.as_ref().map(|h| h.orig.uid.clone());
+        let now = Utc::now();
+        for p in std::mem::take(&mut self.patches) {
+            let shown = patch_shown(&idx, &p);
+            let ms = Some((now - p.made).num_milliseconds().max(0) as u64);
+            if held.as_deref() == Some(p.uid.as_str()) {
+                // Still under the arrows: nothing the server has can be newer.
+                self.patches.push(p);
+            } else if shown {
+                if let Some(id) = &p.action {
+                    self.actions.moment(id, "seen", None, None, ms);
+                }
+            } else if p.answered.is_some_and(|t| requested >= t) {
+                // Answered, and an index from after the answer does not have it: kairosd (or a
+                // replan) decided otherwise. The truth is drawn, and logged.
+                if let Some(id) = &p.action {
+                    self.actions
+                        .moment(id, "unconfirmed", None, Some("index after the answer differs"), ms);
+                }
+            } else {
+                self.patches.push(p);
+            }
+        }
         self.blocking_overrides.retain(|o| o.2 >= requested);
         self.going_overrides.retain(|o| o.2 >= requested);
         self.set_index(idx);
@@ -519,7 +563,7 @@ impl App {
 
     /// Patches or overrides that an index requested at `requested` replaces.
     pub fn has_patches_before(&self, requested: DateTime<Utc>) -> bool {
-        self.patches.iter().any(|p| p.made < requested)
+        self.patches.iter().any(|p| p.answered.is_some_and(|t| t <= requested))
             || self.blocking_overrides.iter().any(|o| o.2 < requested)
             || self.going_overrides.iter().any(|o| o.2 < requested)
     }
@@ -530,13 +574,30 @@ impl App {
     pub fn set_index(&mut self, idx: Index) {
         let held = self.selected().map(|c| c.primary.uid);
         self.set_index_keep(idx);
-        if let Some(uid) = held {
-            self.reselect(&uid);
+        if let Some(uid) = held
+            && !self.reselect(&uid)
+        {
+            // Not on its day any more: follow it to where it is now, or, gone (a replan made it
+            // anew), select nothing rather than whatever slid into its place (spec T, T3).
+            let tz = self.tz;
+            let day = self
+                .index
+                .instances
+                .iter()
+                .find(|i| i.uid == uid)
+                .map(|i| i.span.bounds(tz).0.with_timezone(&tz).date_naive());
+            match day {
+                Some(d) if matches!(self.view, View::Week | View::Day) => {
+                    self.cursor = d;
+                    self.reselect(&uid);
+                }
+                _ => self.sel_lost = true,
+            }
         }
     }
 
-    /// Select the item `uid` again where it now is, if it is still in view.
-    fn reselect(&mut self, uid: &str) {
+    /// Select the item `uid` again where it now is, if it is still in view: whether it was.
+    fn reselect(&mut self, uid: &str) -> bool {
         let at = match self.view {
             View::Agenda => self
                 .agenda_rows()
@@ -550,6 +611,7 @@ impl App {
         if let Some(k) = at {
             self.sel = k;
         }
+        at.is_some()
     }
 
     fn set_index_keep(&mut self, idx: Index) {
@@ -633,12 +695,19 @@ impl App {
         }
         let mut next = cur;
         let keep = f(&mut next);
+        let action = self
+            .patches
+            .iter()
+            .find(|p| p.uid == uid)
+            .and_then(|p| p.action.clone());
         self.patches.retain(|p| p.uid != uid);
         self.patches.push(LocalPatch {
             uid: uid.to_string(),
             inst: keep.then_some(next),
             made: Utc::now(),
             until: Utc::now() + Duration::seconds(90),
+            answered: None,
+            action,
         });
         let idx = self.index.clone();
         self.set_index(idx);
@@ -665,13 +734,22 @@ impl App {
     }
 
     fn write_result(&mut self, r: Result<Result<WriteResult, Rejected>, kairos_store::StoreError>) -> bool {
+        // Every patch already sent has its answer now (writes run one at a time on this thread);
+        // a held one has not been sent.
+        let now = Utc::now();
+        let held = self.held.as_ref().map(|h| h.orig.uid.clone());
+        for p in self.patches.iter_mut().filter(|p| p.answered.is_none()) {
+            if held.as_deref() != Some(p.uid.as_str()) {
+                p.answered = Some(now);
+            }
+        }
         match r {
             Ok(Ok(w)) => {
                 let applied = w.status == Status::Applied;
                 let msg = match w.status {
                     Status::Applied => format!("✓ {}", w.summary.lines().next().unwrap_or("")),
                     Status::Pending => format!(
-                        "◌ needs approval: {} (g a to review)",
+                        "◌ needs approval: {} (A to review)",
                         w.summary.lines().next().unwrap_or("")
                     ),
                     s => format!("{} {}", s.as_str(), w.summary),
@@ -710,6 +788,10 @@ impl App {
             Key::ShiftUp | Key::ShiftDown | Key::ShiftLeft | Key::ShiftRight | Key::AltUp | Key::AltDown
         ) {
             self.release_held();
+            self.sel_lost = false;
+        } else if self.sel_lost && self.held.is_none() {
+            self.set_message("the item you were moving was replanned: select it again", false);
+            return;
         }
         let name = match k {
             Key::Char(c) => c.to_string(),
@@ -979,7 +1061,7 @@ impl App {
                 self.check_in(t, outcome);
             }
             Action::Yes | Action::No => self.set_message(
-                "y and n answer a work block that has started; changes to approve are in Home (g a)",
+                "y and n answer a work block that has started; changes to approve are in Approve (A)",
                 false,
             ),
             // d on a task's block or ⚑: the task is done (L4: d is done everywhere a task is).
@@ -1673,12 +1755,23 @@ impl App {
         if self.held.as_ref().is_some_and(|h| h.orig.uid != i.uid) {
             self.release_held();
         }
-        let h = self.held.get_or_insert_with(|| HeldTime {
-            orig: i,
-            start: None,
-            end: None,
-            last: std::time::Instant::now(),
-        });
+        if self.held.is_none() {
+            let action = self.actions.start("move", std::slice::from_ref(&i.uid));
+            if let Some(p) = self.patches.iter_mut().find(|p| p.uid == i.uid) {
+                p.action = Some(action.clone());
+            }
+            self.held = Some(HeldTime {
+                orig: i,
+                start: None,
+                end: None,
+                last: std::time::Instant::now(),
+                action,
+                began: std::time::Instant::now(),
+            });
+        }
+        let Some(h) = self.held.as_mut() else {
+            unreachable!("set just above")
+        };
         h.last = std::time::Instant::now();
         h
     }
@@ -1699,11 +1792,22 @@ impl App {
             ..Default::default()
         };
         let i = h.orig;
+        let (action, began) = (h.action, h.began);
         self.deferred.push(Box::new(move |app: &mut App| {
-            if let Some(r) = app.with_daemon(|d| d.update_event(&i.source, &i.uid, &req).map(|r| r.map(to_write)))
-                && !app.write_applied(r)
-            {
-                app.unpatch(Some(i.clone()), &i.uid);
+            app.actions
+                .moment(&action, "sent", None, None, Some(began.elapsed().as_millis() as u64));
+            if let Some(r) = app.with_daemon(|d| d.update_event(&i.source, &i.uid, &req).map(|r| r.map(to_write))) {
+                let said = match &r {
+                    Ok(Ok(w)) => (w.status.as_str().to_string(), None),
+                    Ok(Err(e)) => ("refused".to_string(), Some(e.to_string())),
+                    Err(e) => ("failed".to_string(), Some(e.to_string())),
+                };
+                let ms = Some(began.elapsed().as_millis() as u64);
+                app.actions
+                    .moment(&action, "answer", Some(&said.0), said.1.as_deref(), ms);
+                if !app.write_applied(r) {
+                    app.unpatch(Some(i.clone()), &i.uid);
+                }
             }
         }));
     }
@@ -1716,7 +1820,11 @@ impl App {
         if !matches!(self.view, View::Week | View::Day) {
             return;
         }
-        let Some(i) = self.selected().map(|c| c.primary) else {
+        let held = self
+            .held
+            .as_ref()
+            .and_then(|h| self.index.instances.iter().find(|x| x.uid == h.orig.uid).cloned());
+        let Some(i) = held.or_else(|| self.selected().map(|c| c.primary)) else {
             return;
         };
         if matches!(i.meta.kind, EventKind::Worked | EventKind::Deadline) {
@@ -1759,7 +1867,12 @@ impl App {
         if !matches!(self.view, View::Week | View::Day) {
             return Ok(None);
         }
-        let Some(i) = self.selected().map(|c| c.primary) else {
+        // A run of arrows moves the item it started on, whatever the list did meanwhile.
+        let held = self
+            .held
+            .as_ref()
+            .and_then(|h| self.index.instances.iter().find(|x| x.uid == h.orig.uid).cloned());
+        let Some(i) = held.or_else(|| self.selected().map(|c| c.primary)) else {
             return Ok(None);
         };
         if i.meta.kind == EventKind::Worked {
@@ -2075,7 +2188,7 @@ impl App {
                             let warn = t.plan.as_ref().and_then(plan_warning).unwrap_or_default();
                             self.set_message(
                                 if pending {
-                                    format!("{}: waiting for approval (g a)", t.task.title)
+                                    format!("{}: waiting for approval (A)", t.task.title)
                                 } else {
                                     format!("✓ {}{warn}", t.task.title)
                                 },
@@ -2461,7 +2574,7 @@ impl App {
                 let warn = t.plan.as_ref().and_then(plan_warning).unwrap_or_default();
                 self.set_message(
                     if pending {
-                        format!("{}: waiting for approval (g a)", t.task.title)
+                        format!("{}: waiting for approval (A)", t.task.title)
                     } else {
                         format!("✓ {}{warn}", t.task.title)
                     },
@@ -2839,6 +2952,17 @@ fn vim_arrow(k: Key) -> Key {
 /// occurrence can be edited on its own (cleanup C1, 13 Nov 2026).
 pub const SERIES_ONLY: &str =
     "one of a series: kairos would change every occurrence. Change just this one in Calendar on the phone or Mac";
+
+/// Whether `idx` already shows the patch: the item at the patched time and title, or gone if
+/// the patch deleted it.
+fn patch_shown(idx: &Index, p: &LocalPatch) -> bool {
+    let cur = idx.instances.iter().find(|i| i.uid == p.uid);
+    match (&p.inst, cur) {
+        (None, None) => true,
+        (Some(want), Some(have)) => want.span == have.span && want.title == have.title && want.key == have.key,
+        _ => false,
+    }
+}
 
 #[cfg(test)]
 mod tests {

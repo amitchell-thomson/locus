@@ -126,6 +126,11 @@ pub enum Decision {
 pub struct DecideOne {
     pub proposal: String,
     pub decision: Decision,
+    /// Alec decided this one alone, seeing that its thread changed since it was proposed: it
+    /// is carried out on the thread as it is now (spec T, D2). `Y` on a group never sets it,
+    /// so accepting a pile still skips what changed.
+    #[serde(default)]
+    pub fresh: bool,
 }
 
 /// What `decide-many` did with each proposal: the changeset it went into, or why not.

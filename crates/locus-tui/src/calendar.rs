@@ -307,6 +307,7 @@ pub fn apply_dates(fx: &mut Fixtures, bookings: &[crate::maildates::Booking], ca
             mail: None,
             fact: None,
             goal: None,
+            ..Default::default()
         });
     }
     fx.approve
@@ -354,6 +355,7 @@ pub fn apply_pending(fx: &mut Fixtures, pending: &[kairos_core::changeset::Chang
                 reason: c.reasons.join("; "),
                 body: c.summary.clone(),
             }),
+            ..Default::default()
         })
         .collect();
     if !items.is_empty() {

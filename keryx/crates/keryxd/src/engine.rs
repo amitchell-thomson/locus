@@ -1329,7 +1329,7 @@ impl Engine {
             // The thread changed after the proposal was made (a person replied): what he saw is
             // not what would be archived, so it stays open (16 Nov; only Y skipped these).
             let msgs = self.db.thread(&p.account, &p.thread_id)?;
-            if keryx_store::state::fingerprint(&msgs) != p.fingerprint {
+            if !it.fresh && keryx_store::state::fingerprint(&msgs) != p.fingerprint {
                 out.done.push(DecidedOne {
                     proposal: p.id,
                     changeset: None,
@@ -1378,6 +1378,15 @@ impl Engine {
         for rid in touched {
             self.maybe_done(&rid)?;
         }
+        // Every refusal is logged (spec T, T1): until 3 Dec they were said only on the screen
+        // that asked, so "it said no and vanished" could not be checked afterwards.
+        for d in out
+            .done
+            .iter()
+            .filter(|d| d.error.as_deref().is_some_and(|e| !e.starts_with("already")))
+        {
+            tracing::warn!(proposal = %d.proposal, why = d.error.as_deref().unwrap_or(""), "decide refused");
+        }
         Ok(out)
     }
 
@@ -1403,6 +1412,19 @@ impl Engine {
         match out.applied {
             Some(cs) if cs.status == Status::Applied => Ok(Some(cs)),
             Some(cs) => Err(EngineError::Source(cs.error.unwrap_or_else(|| "failed".into()))),
+            // Nothing was done, for a reason other than "already done": a refusal, so the
+            // proposal stays open and says why. It used to be recorded accepted with no change
+            // (3 Dec: 62 accepted and 5 changed proposals had no changeset; on OQTS shared,
+            // read-only in keryx, 23 "accepted" threads were still in the inbox).
+            None if out.skipped.iter().any(|(_, why)| !why.starts_with("already")) => {
+                let why = out
+                    .skipped
+                    .iter()
+                    .find(|(_, why)| !why.starts_with("already"))
+                    .map(|(_, w)| w.clone())
+                    .unwrap_or_default();
+                Err(EngineError::Source(format!("nothing done: {why}")))
+            }
             None => Ok(None),
         }
     }

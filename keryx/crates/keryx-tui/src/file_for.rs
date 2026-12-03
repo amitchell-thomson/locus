@@ -23,6 +23,10 @@ pub struct ForPicker {
     pub back: Box<Mode>,
     /// `m`: mark what it is for and leave it in the inbox; `d`: file it.
     pub mark: bool,
+    /// The threads it acts on, fixed when it opened (spec T, T3): a reload while it is open
+    /// (the 2 s poll, an earlier archive landing) moved the selection to the next row and the
+    /// choice went to the wrong thread, or to none.
+    pub refs: Vec<String>,
 }
 
 /// A row of the picker.
@@ -142,6 +146,7 @@ impl App {
             guess,
             back: Box::new(self.mode.clone()),
             mark,
+            refs,
         }));
     }
 
@@ -229,39 +234,10 @@ impl App {
                     return;
                 };
                 self.mode = *p.back;
-                if p.mark {
-                    let refs = self.targets();
-                    let (id, said) = match &c {
-                        Choice::For(o) => (Some(o.id.clone()), format!("marked for {}", o.label)),
-                        Choice::Nothing => (None, "mark cleared".to_string()),
-                    };
-                    for r in &refs {
-                        if let Some((a, t)) = keryx_core::model::parse_thread_ref(r) {
-                            let key = (a.to_string(), t.to_string());
-                            match &c {
-                                // Shown at once; the mirror confirms within seconds.
-                                Choice::For(o) => {
-                                    let kind = if o.item.is_some() { "item" } else { "folder" };
-                                    let target = o.item.clone().unwrap_or_else(|| o.folder.clone());
-                                    self.marks.insert(key, (kind.to_string(), target));
-                                }
-                                Choice::Nothing => {
-                                    self.marks.remove(&key);
-                                }
-                            }
-                        }
-                    }
-                    self.deferred.push(crate::write::Job::MarkFor(refs, id));
-                    self.message = Some((said, false));
-                    self.marked.clear();
-                    return;
-                }
-                match c {
-                    Choice::Nothing => self.triage_intent(Intent::Archive, "archiving"),
-                    Choice::For(o) => {
-                        self.file_as(o);
-                    }
-                }
+                // The threads it opened on, whatever moved in the list since.
+                self.pinned = Some(p.refs.clone());
+                self.for_chosen(c, p.mark);
+                self.pinned = None;
                 return;
             }
             Key::Down | Key::Tab | Key::Ctrl('n') if n > 0 => {
@@ -286,5 +262,42 @@ impl App {
             p.sel = None;
         }
         self.mode = Mode::File(Box::new(p));
+    }
+
+    /// Act on a choice made in the picker, on [`App::targets`] (the picker's own threads).
+    fn for_chosen(&mut self, c: Choice, mark: bool) {
+        if mark {
+            let refs = self.targets();
+            let (id, said) = match &c {
+                Choice::For(o) => (Some(o.id.clone()), format!("marked for {}", o.label)),
+                Choice::Nothing => (None, "mark cleared".to_string()),
+            };
+            for r in &refs {
+                if let Some((a, t)) = keryx_core::model::parse_thread_ref(r) {
+                    let key = (a.to_string(), t.to_string());
+                    match &c {
+                        // Shown at once; the mirror confirms within seconds.
+                        Choice::For(o) => {
+                            let kind = if o.item.is_some() { "item" } else { "folder" };
+                            let target = o.item.clone().unwrap_or_else(|| o.folder.clone());
+                            self.marks.insert(key, (kind.to_string(), target));
+                        }
+                        Choice::Nothing => {
+                            self.marks.remove(&key);
+                        }
+                    }
+                }
+            }
+            self.deferred.push(crate::write::Job::MarkFor(refs, id));
+            self.message = Some((said, false));
+            self.marked.clear();
+            return;
+        }
+        match c {
+            Choice::Nothing => self.triage_intent(Intent::Archive, "archiving"),
+            Choice::For(o) => {
+                self.file_as(o);
+            }
+        }
     }
 }

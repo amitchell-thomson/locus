@@ -39,7 +39,9 @@ Alec decides item by item in the keryx TUI (A). Tell him so plainly: \"35 newsle
 waiting for your review (A in keryx)\". Every change can be undone (undo).\n\
 CLEANUPS: when Alec asks you to clean up his inbox, read it in pages (list_inbox / read_threads compact), follow \
 inbox_policy (keep only what's new, needs action, or is needed soon; \
-file into a key when one fits; otherwise archive), check cleanup_feedback for his past corrections, and send your \
+file each thread FOR what it is for when one fits: `item` = the registry id of the project, course or application \
+(bh-2027, b15, oqts), or Personal's stream (errands); archive only what belongs nowhere), check cleanup_feedback for his \
+past corrections (by_sender first: what he did with each sender's mail), and send your \
 decisions with propose_cleanup in chunks of up to 100 (pass the review_id from the first call to add to the same review). \
 Give every item a one-line reason. Archive only: nothing is ever deleted. Then tell Alec how many proposals are waiting \
 and that he reviews them with A in keryx.\n\
@@ -392,8 +394,11 @@ pub struct CleanupItem {
     pub r#ref: String,
     /// archive | file | snooze | keep
     pub action: String,
-    /// file: the key name.
+    /// file: the key name (or an area: Studies, Careers, Projects ...). With `item`, optional.
     pub key: Option<String>,
+    /// file: what it is for, preferred over a key: a registry id (`bh-2027`, `b15`, `oqts`) or one
+    /// of Personal's streams (`errands`). Filed for it: marked, and out of the inbox.
+    pub item: Option<String>,
     /// snooze: when it comes back (ISO 8601 or natural).
     pub until: Option<String>,
     /// keep: new | action | soon.
@@ -480,12 +485,48 @@ fn parse_time(e: &Engine, s: &str) -> Result<i64, EngineError> {
 fn cleanup_action(e: &Engine, it: &CleanupItem) -> Result<Action, EngineError> {
     Ok(match it.action.as_str() {
         "archive" => Action::Archive,
-        "file" => Action::File {
-            key: it
-                .key
-                .clone()
-                .ok_or_else(|| EngineError::BadRequest("file needs key".into()))?,
-            item: None,
+        "file" => match it.item.as_deref() {
+            // What it is for (spec T, D4): the project, course or application itself, so the
+            // mail lands on its page, not just in an area.
+            Some(id) => {
+                let shared = e
+                    .shared
+                    .as_ref()
+                    .ok_or_else(|| EngineError::BadRequest("locus's taxonomy isn't loaded: file by key".into()))?;
+                let all = locus_contract::fors::fors(shared);
+                let Some(f) = all.iter().find(|f| f.id.eq_ignore_ascii_case(id)) else {
+                    // The nearest: what the id's longest leading part matches ("b155" → b15 ...).
+                    let near: Vec<String> = (1..=id.chars().count())
+                        .rev()
+                        .map(|n| id.chars().take(n).collect::<String>())
+                        .map(|q| locus_contract::fors::matching(&all, &q, |o| (o.id.as_str(), o.label.as_str())))
+                        .find(|m| !m.is_empty())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .take(5)
+                        .map(|f| f.id.clone())
+                        .collect();
+                    return Err(EngineError::BadRequest(format!(
+                        "no item {id:?}{}",
+                        if near.is_empty() {
+                            String::new()
+                        } else {
+                            format!(": nearest {}", near.join(", "))
+                        }
+                    )));
+                };
+                Action::File {
+                    key: f.folder.clone(),
+                    item: f.item.clone(),
+                }
+            }
+            None => Action::File {
+                key: it
+                    .key
+                    .clone()
+                    .ok_or_else(|| EngineError::BadRequest("file needs item (preferred) or key".into()))?,
+                item: None,
+            },
         },
         "snooze" => Action::Snooze {
             until: parse_time(
@@ -1025,12 +1066,29 @@ impl KeryxMcp {
     async fn cleanup_feedback(&self, Parameters(a): Parameters<FeedbackArgs>) -> Result<CallToolResult, ErrorData> {
         self.run(move |e| {
             let fb = e.cleanup_feedback(a.account.as_deref(), a.limit.unwrap_or(50).min(200))?;
-            Ok(json!({"feedback": fb.iter().map(|f| json!({
+            // His corrections grouped by sender (spec T, T4): "archive → he filed it for
+            // bh-2027, 3 times" teaches more than a list of the last few.
+            let mut by: std::collections::BTreeMap<(String, String, Option<String>), usize> = Default::default();
+            for f in &fb {
+                *by.entry((f.from.clone(), f.decision.clone(), f.instead.clone()))
+                    .or_default() += 1;
+            }
+            let mut by_sender: Vec<_> = by.into_iter().collect();
+            by_sender.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+            Ok(json!({
+                "by_sender": by_sender.iter().map(|((from, decision, instead), n)| json!({
+                    "decision": decision,
+                    "instead": instead,
+                    "times": n,
+                    "email_data": {"from": data(from)},
+                })).collect::<Vec<_>>(),
+                "feedback": fb.iter().map(|f| json!({
                 "account": f.account,
                 "decision": f.decision,
                 "instead": f.instead,
                 "email_data": {"from": data(&f.from), "subject": data(&f.subject), "proposed": data(&f.proposed)},
-            })).collect::<Vec<_>>()}))
+                })).collect::<Vec<_>>(),
+            }))
         })
         .await
     }

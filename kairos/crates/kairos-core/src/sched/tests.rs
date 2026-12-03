@@ -121,7 +121,8 @@ fn check_invariants(now: DateTime<Utc>, tasks: &[Task], busy: &[Busy], p: &Plan)
             c.squeeze_block_minutes
                 .min(10 * (task.remaining_min.div_ceil(10) as u16).min(u16::MAX / 20)),
         );
-        if task.splittable && b.minutes() < floor.min(i64::from(task.min_chunk_min)) {
+        let added = b.why.as_deref().is_some_and(|w| w.starts_with(ADDED_TIME));
+        if task.splittable && !added && b.minutes() < floor.min(i64::from(task.min_chunk_min)) {
             return Err(format!(
                 "{} min block for {} at {}",
                 b.minutes(),
@@ -1272,4 +1273,27 @@ fn a_task_named_for_replanning_is_not_held_to_its_old_blocks() {
     let fresh = run(&["topic".to_string()]);
     assert!(fresh.delete.iter().any(|b| b.uid.as_deref() == Some("old")));
     assert_eq!(total(&fresh, "topic"), 180);
+}
+
+#[test]
+fn time_added_to_a_planned_task_is_placed_not_reported_short() {
+    // Spec T, D5 (backlog 6c, 3 Dec): 20 more minutes on a task whose blocks are already planned
+    // placed nothing, because a remainder under 40 min could only grow a block made in the same
+    // run. It bit on blocks he had moved by hand (pinned): kept in every run, so the fresh run
+    // could not rescue it either. It now grows a kept block, or gets a short block of its own.
+    let tasks = [task("sheet", 360, Some("2026-10-16 18:00"))];
+    let busy = lectures();
+    let first = run_plan("2026-10-12 08:00", &tasks, &busy, &[]);
+    assert_eq!(total(&first, "sheet"), 360);
+    let mut more = tasks.clone();
+    more[0].remaining_min = 380;
+    more[0].estimate_min = 380;
+    let pinned: Vec<Block> = as_existing(&first)
+        .into_iter()
+        .map(|b| Block { pinned: true, ..b })
+        .collect();
+    let p = run_plan("2026-10-12 08:00", &more, &busy, &pinned);
+    assert_eq!(total(&p, "sheet"), 380, "{p:?}");
+    assert!(p.shortfalls.is_empty(), "{:?}", p.shortfalls);
+    check_invariants(at("2026-10-12 08:00"), &more, &busy, &p).unwrap();
 }

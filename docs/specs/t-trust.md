@@ -315,5 +315,16 @@ says whether it is right. That last check is his, not a test.
   item off the list at once (the screen moves on); a refusal brings it back within a second,
   with why, which is the "nothing silently vanishes" rule rather than "held until confirmed".
   The T1 Check (a day of real use) waits for his next day of use.
+- 2026-12-03, the rest of T3 and T4. More time on a task whose blocks he moved by hand placed
+  nothing (pinned blocks are kept in every run, so the fresh run could not rescue the crumb):
+  it now grows a kept, unpinned block, or gets a short block of its own marked "the time you
+  added" (test fails on the old scheduler, passes on the new). OQTS shared: no cleanups on a
+  read-only account, and open ones are `withdrawn` at keryxd start (never read as his decision).
+  T4: `propose_cleanup` takes `item` (a registry id: filed for it, mark and archive; an unknown
+  id is refused with the nearest), `cleanup_feedback` groups his corrections `by_sender`, the
+  cleanup prompt and skill file for items first, and `locus actions --cleanups` prints each
+  run's rates. Baseline from the live mirror, 3 Dec: 36 runs, 745 of 807 decided proposals
+  accepted as proposed (92%), 211 of 896 filed for something (24%), and every run since 24 Nov
+  still undecided (he stopped deciding them). T4's Check needs the next three runs.
 
 ## Report

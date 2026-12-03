@@ -86,6 +86,11 @@ fn main() -> anyhow::Result<()> {
     let token = keryx_store::keychain::get("keryx-api-token")
         .context("no API token in the Keychain (docs/setup.md §5: keryx-api-token)")?;
     let mut engine = engine::Engine::new(cfg.clone(), db, Box::new(actuate::Real::new(cfg.clone())))?;
+    match engine.withdraw_readonly_proposals() {
+        Ok(0) => {}
+        Ok(n) => tracing::info!(n, "withdrew cleanup proposals on read-only accounts"),
+        Err(e) => tracing::warn!(error = %e, "could not withdraw read-only proposals"),
+    }
     match engine.settle_open_keeps() {
         Ok(0) => {}
         Ok(n) => tracing::info!(n, "settled keep proposals: keeping needs no decision"),

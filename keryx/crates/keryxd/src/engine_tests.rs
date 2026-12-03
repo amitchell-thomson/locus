@@ -1782,3 +1782,50 @@ fn an_accept_that_changes_nothing_is_refused_and_stays_open() {
     );
     assert_eq!(e.review(&rid).unwrap().items[0].proposal.status, ProposalStatus::Open);
 }
+
+/// No cleanups on an account keryx may not write to (spec T, D3), and the ones already open
+/// there are withdrawn at start, never read as his decision.
+#[test]
+fn read_only_accounts_get_no_cleanups_and_old_ones_are_withdrawn() {
+    let (mut e, _) = engine();
+    let lab = r(&e, "Lab partner for Thursday?");
+    let (a, _) = parse_thread_ref(&lab).unwrap();
+    let a = a.to_string();
+    // Proposed while it was still writable (as OQTS shared's 13 were).
+    let rid = propose(&mut e, vec![(lab.clone(), Action::Archive)]);
+    for acc in &mut e.cfg.accounts {
+        if acc.id == a {
+            acc.writable = false;
+        }
+    }
+    let out = e
+        .propose(
+            ProposeReq {
+                review_id: None,
+                title: "again".into(),
+                items: vec![ProposeItem {
+                    r#ref: lab.clone(),
+                    action: Action::Archive,
+                    reason: "test".into(),
+                }],
+            },
+            Who::CLAUDE,
+        )
+        .unwrap();
+    assert!(
+        out.rejected.iter().any(|(_, why)| why.contains("read-only")),
+        "{:?}",
+        out.rejected
+    );
+    assert_eq!(e.withdraw_readonly_proposals().unwrap(), 1);
+    let p = &e.review(&rid).unwrap().items[0].proposal;
+    assert_eq!(p.status, ProposalStatus::Withdrawn);
+    assert_eq!(e.db.review(&rid).unwrap().unwrap().status, "done");
+    assert!(
+        e.cleanup_feedback(None, 50)
+            .unwrap()
+            .iter()
+            .all(|f| f.decision != "withdrawn"),
+        "a withdrawal is not his decision"
+    );
+}

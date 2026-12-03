@@ -1195,7 +1195,18 @@ impl Engine {
 
     fn check_item(&self, item: &ProposeItem) -> Result<(String, String, Vec<Message>)> {
         let (a, t, msgs) = self.thread(&item.r#ref)?;
+        // No cleanups on an account keryx may not write to (spec T, D3, 3 Dec): a proposal there
+        // could only ever be a no-op, and OQTS shared's 43 filled Approve for nothing.
+        if !matches!(item.action, Action::Keep { .. }) && !self.account(&a)?.writable {
+            return Err(EngineError::BadRequest(format!(
+                "{} is read-only in keryx: no cleanups there",
+                self.account(&a)?.name
+            )));
+        }
         match &item.action {
+            // An area of the taxonomy (with or without its item) is filed by mark and archive
+            // on any account (option C), so it needs no folder there (spec T, D4).
+            Action::File { key, .. } if self.taxonomy_folder(key).is_some() => {}
             Action::File { key, .. } => {
                 let def = self
                     .cfg
@@ -1660,6 +1671,24 @@ impl Engine {
                 self.db.set_proposal_action(&p.id, &Action::File { key, item })?;
                 n += 1;
             }
+        }
+        Ok(n)
+    }
+
+    /// Open proposals on accounts keryx may not write to, taken back at start (spec T, D3):
+    /// `withdrawn`, which `cleanup_feedback` never reads as his decision. Returns how many.
+    pub fn withdraw_readonly_proposals(&mut self) -> Result<usize> {
+        let mut n = 0;
+        for r in self.db.reviews(Some("open"))? {
+            for p in self.db.proposals(&r.id)? {
+                let readonly = self.cfg.account(&p.account).is_some_and(|a| !a.writable);
+                if p.status == ProposalStatus::Open && readonly {
+                    self.db
+                        .decide_proposal(&p.id, ProposalStatus::Withdrawn, None, None, self.now())?;
+                    n += 1;
+                }
+            }
+            self.maybe_done(&r.id)?;
         }
         Ok(n)
     }

@@ -618,6 +618,11 @@ def cmd_actions(args) -> None:
     except ValueError as e:
         print(e, file=sys.stderr)
         sys.exit(2)
+    if args.cleanups:
+        from locus.observe import cleanups
+
+        print(cleanups.render(cleanups.runs(since=since)))
+        return
     acts = actions.read(since=since)
     if args.app:
         acts = [a for a in acts if a.app == args.app]
@@ -1696,6 +1701,9 @@ def main(argv=None) -> None:
     pac.add_argument("--app", choices=["keryx", "kairos", "approve"], help="one window only")
     pac.add_argument("--problems", action="store_true", help="only actions that went wrong")
     pac.add_argument("--lag", action="store_true", help="key-to-paint per window (p50, p95)")
+    pac.add_argument(
+        "--cleanups", action="store_true", help="each mail cleanup run: accepted, changed, declined, filed (T4)"
+    )
     pac.set_defaults(func=cmd_actions)
 
 

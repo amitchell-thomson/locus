@@ -134,6 +134,10 @@ pub struct Plan {
     pub moved: usize,
 }
 
+/// The `why` of a block made for time he added to a task already planned (spec T, D5): the
+/// one block allowed below the shortest block length, because he asked for exactly that time.
+pub const ADDED_TIME: &str = "the time you added";
+
 pub struct PlanInput<'a> {
     pub now: DateTime<Utc>,
     pub tz: Tz,
@@ -879,6 +883,52 @@ fn run(input: &PlanInput<'_>, g: &Grid<'_>, horizon_idx: usize, keep_existing: b
                     st.extend(g, &n.task.id, e, *rem);
                     b.end = g.at(e + *rem);
                     *rem = 0;
+                    break;
+                }
+                // More time on a task already planned (spec T, D5; backlog 6c, 3 Dec: "I added
+                // more time ... and no task block appeared"). Kept blocks came first, so there
+                // was no new block to add the crumb to and it was only reported short. Grow one
+                // of its kept, unpinned blocks ahead instead (replaced by a longer one) ...
+                let kept = plan.keep.iter().position(|b| {
+                    let e = g.idx(b.end).max(0) as usize;
+                    b.task_id == n.task.id
+                        && !b.pinned
+                        && b.start >= input.now
+                        && e + *rem <= limit
+                        && st.can_extend(g, &n.task.id, e, *rem)
+                });
+                if let Some(ix) = kept {
+                    let old = plan.keep.remove(ix);
+                    let e = g.idx(old.end).max(0) as usize;
+                    st.extend(g, &n.task.id, e, *rem);
+                    plan.create.push(Block {
+                        uid: None,
+                        task_id: old.task_id.clone(),
+                        start: old.start,
+                        end: g.at(e + *rem),
+                        pinned: false,
+                        why: Some(format!("{ADDED_TIME}: grown")),
+                    });
+                    plan.delete.push(old);
+                    *rem = 0;
+                    break;
+                }
+                // ... else a short block of its own: he asked for the time, so it is placed.
+                // The 40-minute rule stays for the scheduler's own spreading of a fresh task.
+                let planned = plan.keep.iter().any(|b| b.task_id == n.task.id);
+                if planned && let Some((i, len, why)) = find_chunk(g, &st, n, *rem, tier) {
+                    let len = len.min(*rem);
+                    st.place(g, &n.task.id, i, len);
+                    plan.create.push(Block {
+                        uid: None,
+                        task_id: n.task.id.clone(),
+                        start: g.at(i),
+                        end: g.at(i + len),
+                        pinned: false,
+                        why: Some(format!("{ADDED_TIME}: {why}")),
+                    });
+                    *rem = rem.saturating_sub(len);
+                    continue;
                 }
                 break;
             }

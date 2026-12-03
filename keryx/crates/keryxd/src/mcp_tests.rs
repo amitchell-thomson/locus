@@ -717,3 +717,38 @@ async fn snoozing_off_hides_the_tools_and_refuses_snooze_proposals() {
     let (t, _) = call(&base, "inbox_policy", json!({})).await;
     assert!(!t.contains("snooze until"), "{t}");
 }
+
+/// Spec T, D4: a cleanup files mail FOR what it is for (a registry item), so it reaches that
+/// page; an item that does not exist is refused with the nearest ones.
+#[tokio::test(flavor = "multi_thread")]
+async fn propose_cleanup_files_for_a_registry_item() {
+    let st = state();
+    st.engine.lock().unwrap().shared = Some(locus_contract::taxonomy::load(&locus_contract::taxonomy::root()).unwrap());
+    let a = find_ref(&st, "Lab partner for Thursday?");
+    let b = find_ref(&st, "Grüße");
+    let (base, _h, _) = start(st.clone()).await;
+    initialize(&base).await;
+    let (t, _) = call(
+        &base,
+        "propose_cleanup",
+        json!({"title": "Oxford inbox", "items": [
+            {"ref": a, "action": "file", "item": "b15", "reason": "B15 lab"},
+            {"ref": b, "action": "file", "item": "b155", "reason": "no such item"},
+        ]}),
+    )
+    .await;
+    let (_, v) = unwrap_env(&t);
+    assert_eq!(v["added"], 1, "{v}");
+    let rejected = v["rejected"].as_array().unwrap();
+    assert!(rejected[0][1].as_str().unwrap().contains("nearest"), "{v}");
+    let rid = v["review_id"].as_str().unwrap();
+    let e = st.engine.lock().unwrap();
+    let p = &e.review(rid).unwrap().items[0].proposal;
+    assert_eq!(
+        p.action,
+        keryx_store::state::Action::File {
+            key: "Studies".into(),
+            item: Some("b15".into())
+        }
+    );
+}

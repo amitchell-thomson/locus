@@ -131,6 +131,9 @@ pub enum ProposalStatus {
     Accepted,
     Declined,
     Changed,
+    /// Taken back by keryx, not decided by Alec: never an example of what he wants (spec T,
+    /// D3: the open proposals for OQTS shared, which keryx cannot write to).
+    Withdrawn,
 }
 
 impl ProposalStatus {
@@ -140,6 +143,7 @@ impl ProposalStatus {
             ProposalStatus::Accepted => "accepted",
             ProposalStatus::Declined => "declined",
             ProposalStatus::Changed => "changed",
+            ProposalStatus::Withdrawn => "withdrawn",
         }
     }
     fn parse(s: &str) -> ProposalStatus {
@@ -147,6 +151,7 @@ impl ProposalStatus {
             "accepted" => ProposalStatus::Accepted,
             "declined" => ProposalStatus::Declined,
             "changed" => ProposalStatus::Changed,
+            "withdrawn" => ProposalStatus::Withdrawn,
             _ => ProposalStatus::Open,
         }
     }

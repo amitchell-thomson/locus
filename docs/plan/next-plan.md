@@ -3,7 +3,7 @@
 **Status:** agreed in outline by Alec, 3 Dec 2026 ("this perfectly outlines what I am looking for").
 Each phase is built only through an approved spec (ADR-002): **T** (phase 1), **A** (phases 3 and
 5), **U** (phases 2 and 4). No spec is written yet: the first job of any session picking this up
-is to write spec T (or all three as outlines, if he asks) in `docs/redesign/slices/` and get his
+is to write spec T (`docs/specs/t-trust.md`; or all three as outlines, if he asks) and get his
 approval. Tick steps off here (`[x]`, with the date and commit) as they land.
 
 This plan replaces the "Next" order in `state.md` and the ordering note in

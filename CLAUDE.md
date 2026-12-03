@@ -12,32 +12,33 @@ laptop and the server, his project repositories, and his library of papers, lect
 handwriting, held in one place and served to any Claude through MCP tools. It runs on the server
 (`compute-node`) and the laptop.
 
-**The plan.** [`docs/redesign/plan.tex`](docs/redesign/plan.tex) (v4, final), with
-[`info.tex`](docs/redesign/info.tex) on how information and links work and
-[`heuris.tex`](docs/redesign/heuris.tex) on heuris. ADR-011
+**The founding design** (Oct to Nov; the work now is `docs/plan/next-plan.md`, below).
+[`docs/design/plan.tex`](docs/design/plan.tex) (v4, final), with
+[`info.tex`](docs/design/info.tex) on how information and links work and
+[`heuris.tex`](docs/design/heuris.tex) on heuris. ADR-011
 ([`docs/decisions/ADR-011-heuris-memory-first.md`](docs/decisions/ADR-011-heuris-memory-first.md))
-made heuris the system's memory and reordered the slices around it. All three plans are LaTeX:
+made heuris the system's memory and reordered the slices around it. All three are LaTeX:
 read the source. Every decision is tagged `[you, date: "quote"]`, `[agreed date]` or
 `[proposal]`. The first two are Alec's and are not re-litigated; a `[proposal]` is open to a
 better idea, raised with him, never acted on silently.
 
-**How the build runs** ([`docs/redesign/README.md`](docs/redesign/README.md), ADR-002): one spec
-per slice in [`docs/redesign/slices/`](docs/redesign/slices/), approved by Alec before anything is
+**How the build runs** ([`docs/README.md`](docs/README.md), ADR-002): one spec
+per slice in [`docs/specs/`](docs/specs/), approved by Alec before anything is
 built; mechanical steps under `/goal` with a printed check and a turn bound; design work in chat;
 a report at the end of the spec. **Do not start a slice, or a step outside the approved spec,
 without his approval.** Decisions go in
 [`docs/decisions/`](docs/decisions/), from `docs/decisions/TEMPLATE.md`.
 
-**THE PLAN NOW (3 Dec 2026): [`docs/redesign/next-plan.md`](docs/redesign/next-plan.md).** Alec's
+**THE PLAN NOW (3 Dec 2026): [`docs/plan/next-plan.md`](docs/plan/next-plan.md).** Alec's
 agreed route from "working" to "genius": trust first (actions that never vanish), the kosmos/locus
 split, one loop that answers and resurfaces everything he writes or asks (Review), the UI
 redesign, then visible adaptation. A session starting work in this repo begins there: find the
-first unticked step, check its spec (T, A or U) is approved, and if not, write it for his approval
+first unticked step, check its spec (T, A or U, in `docs/specs/`) is approved, and if not, write it for his approval
 first. It supersedes the older "next" lists below and in `state.md`.
 
 **Where it stands (3 Dec 2026).** Done: Slice 0, Home live, H1 (the index and its tools), H2
 (what is true now: the facts ledger, records, briefs), C (the cleanup), P (the Canvas pull). L
-(learning, [`docs/redesign/slices/l-learning.md`](docs/redesign/slices/l-learning.md)) is half
+(learning, [`docs/specs/l-learning.md`](docs/specs/l-learning.md)) is half
 built: L1 to L3, L10 (the record) and L11 (the nightly pass); its Review (L12) and screen (L6)
 are now steps of the plan above. [`state.md`](state.md)
 says where the repo stands in about 20 lines (template
@@ -360,8 +361,9 @@ locus/
 │       backup.py · config.py
 ├── deploy/              # deploy.sh · server-sync.sh · systemd/ · heuris/ files/ (launchd)
 │                        #   kairos/ keryx/ transcripts/
-├── docs/                # redesign/ (next-plan.md, plans, slices) · decisions/ (ADRs) · templates/
-│                        #   · archive/ (the old engine's plans, history only)
+├── docs/                # README.md (the map) · plan/ (next-plan.md: the work now) · specs/ (one per
+│                        #   slice) · design/ (plan.tex, info.tex, heuris.tex) · decisions/ (ADRs)
+│                        #   · templates/ · archive/ (the old engine's plans, history only)
 ├── scripts/             # ci.sh (the Rust gate) · mcp_smoke.py · analysis/ (evidence; many no
 │                        #   longer run: they import deleted modules)
 ├── tests/               # model-free by default (about 870)

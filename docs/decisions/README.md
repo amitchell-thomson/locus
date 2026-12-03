@@ -4,7 +4,7 @@ One file per decision that commits locus to an approach or closes off an alterna
 later it is possible to reconstruct *why*, and to notice when the reasoning has expired.
 Reversing a decision takes a new record saying so, never silent drift.
 
-Decisions settled before 19 Oct 2026 live in [`../redesign/plan.tex`](../redesign/plan.tex),
+Decisions settled before 19 Oct 2026 live in [`../design/plan.tex`](../design/plan.tex),
 each tagged with its source. This log starts where the plan stops.
 
 **Format: provisional.** Borrowed from nabla's ADRs, with a field for Alec's own words. The one
@@ -27,4 +27,4 @@ format every repository will share, checked so an edit can never break it, is ch
 | [ADR-010](ADR-010-start-and-length.md) | Every calendar item has a start and a length: ⇧ moves it, ⌥ changes its length (a block's length is its task's time); no two work blocks overlap; a check-in is one undoable changeset | accepted |
 | [ADR-011](ADR-011-heuris-memory-first.md) | heuris is the system's memory: one index, current facts, tools any Claude can call; the slices reorder around it | accepted |
 | [ADR-012](ADR-012-explore-and-digest-in-the-first-pass.md) | Explore and the nightly reading digest join the first pass | accepted; the digest is now step 17 of ADR-013's plan |
-| [ADR-013](ADR-013-the-next-plan.md) | The next plan: trust, shape, alive, UI, adapt (`docs/redesign/next-plan.md`) | accepted |
+| [ADR-013](ADR-013-the-next-plan.md) | The next plan: trust, shape, alive, UI, adapt (`docs/plan/next-plan.md`) | accepted |

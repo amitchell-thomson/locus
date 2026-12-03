@@ -99,7 +99,7 @@ def _seed(conn):
              text="Areas for growth - programming. Do data structures and algorithms. trader interview - "
                   "brainteaser/probability", meta={"unit": "section", "doc": 614, "lead": 1}),
     ], embed=fake_embed)
-    index(conn, "repos", [Item(ref="doc:locus/docs/redesign/slices/l-learning.md", kind="doc", at=at, title="spec L",
+    index(conn, "repos", [Item(ref="doc:locus/docs/specs/l-learning.md", kind="doc", at=at, title="spec L",
                                text="DSA problems written by hand, timed; feedback and weaknesses", thing="locus")],
           embed=fake_embed)
     return fake_embed

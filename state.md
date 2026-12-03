@@ -24,7 +24,7 @@
   keryx approval bypasses, Claude's own MCP-only tokens).
 
 ## Decided
-- 2026-12-03: the next plan (ADR-013, `docs/redesign/next-plan.md`); docs tidied (old engine's plans in `docs/archive/`).
+- 2026-12-03: the next plan (ADR-013, `docs/plan/next-plan.md`); docs tidied (old engine's plans in `docs/archive/`).
 - 2026-11-18: one locus MCP for everything; Out of Bits is `out-of-bits`, grown from the G-Research AI/ML track.
 - 2026-11-16: Explore / the nightly reading digest joins the first pass (ADR-012, fact:422).
 - 2026-11-16: backups keep the newest 10; Oxford list mail stays reviewed in Approve for now.
@@ -32,7 +32,7 @@
 - 2026-11-13: order C, P, L; the Project window goes.
 
 ## Next
-- **The plan: `docs/redesign/next-plan.md` (3 Dec, agreed).** Five phases, 26 steps, through specs T
+- **The plan: `docs/plan/next-plan.md` (3 Dec, agreed).** Five phases, 26 steps, through specs T
   (trust), A (alive: moments from every source, margin questions answered, Review) and U (UI with
   kosmos). First: write spec T. It replaces the old order here and the backlog's.
 - Learning L10 (the record) and L11 (the nightly pass) built 22 to 25 Nov; L12 Review folds into

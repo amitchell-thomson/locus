@@ -5,7 +5,7 @@
 # with.
 [Unit]
 Description=locus HTTP service (MCP over HTTP, bearer token, Tailscale only)
-Documentation=file:///home/alec/server-projects/locus/docs/redesign/slices/slice-0.md
+Documentation=file:///home/alec/server-projects/locus/docs/specs/slice-0.md
 After=network-online.target tailscaled.service
 Wants=network-online.target
 StartLimitIntervalSec=0

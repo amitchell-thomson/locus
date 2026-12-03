@@ -17,7 +17,7 @@ Options available in Claude Code (checked against its docs, 19 Oct 2026):
 - Workflows fan out many agents; suited to wide jobs, not ordered slices.
 
 ## Decision
-1. Each slice starts with a spec in `docs/redesign/slices/`: steps with checks, Alec's decisions
+1. Each slice starts with a spec in `docs/specs/`: steps with checks, Alec's decisions
    listed up front, departures from the plan flagged. He approves before anything is built.
 2. One named session per slice. Mechanical steps under `/goal` with a printed check and a turn
    bound; judgement stops and asks. Design work (Slice 1) is plain chat with him at the screen.

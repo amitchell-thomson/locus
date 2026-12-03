@@ -1,7 +1,7 @@
 # Adding to the calendar: what it is for, moving, linking, dates
 
 **State:** done 2026-10-25 · **Written:** 2026-10-25 · **Runs in:** `locus slice 1`
-**Decision:** [ADR-009](../../decisions/ADR-009-for-not-type.md) (proposed). **From:** Slice 1's
+**Decision:** [ADR-009](../decisions/ADR-009-for-not-type.md) (proposed). **From:** Slice 1's
 round 7 (slice-1.md). **Builds on:** [kairos-joins-locus.md](kairos-joins-locus.md) (done).
 
 **Done when:** adding anything in kairos asks what it is for and not a calendar or a type; a task

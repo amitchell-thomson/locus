@@ -1,6 +1,6 @@
 # Slice 1 — Every screen, on fixtures
 
-**Closed:** the design rounds are done and Home, calendar and mail are in use; the report was never written. The UI's next round is `../next-plan.md` phases 2 and 4 (spec U).
+**Closed:** the design rounds are done and Home, calendar and mail are in use; the report was never written. The UI's next round is `../plan/next-plan.md` phases 2 and 4 (spec U).
 
 **State:** approved 2026-10-19, in progress · **Written:** 2026-10-19
 **Plan:** F, row 1; B.4; D (all of it, incl. D.1 branch graph, D.2 symbols); G (first bullet);
@@ -65,8 +65,8 @@ design work: plain chat, you at the screen, never `/goal` (ADR-002).
 ### 1.0 The screens v2 source into the repo
 `screens.tex` and `mock.py` exist only in `.v3work/` (git-excluded). The plan cites them as where
 every screen is drawn.
-- Copy both to `docs/redesign/screens/`, with the generated `mock/*.txt`.
-- **Check:** `git ls-files docs/redesign/screens` printed.
+- Copy both to `docs/design/screens/`, with the generated `mock/*.txt`.
+- **Check:** `git ls-files docs/design/screens` printed.
 
 ### 1.1 Scaffold
 - Per D1/D2: the Rust workspace (`locus-tui` binary, `locus-contract` library), and

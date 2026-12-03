@@ -3,9 +3,9 @@
 These documents designed the document engine locus was until November 2026: the daily tablet
 page (Develop, Consider, Answered, Recall), concept linking, reading discovery, the belief layer
 and the Obsidian projection. That engine was removed in cleanup C
-([`../redesign/slices/c-cleanup.md`](../redesign/slices/c-cleanup.md)) when locus became
+([`../specs/c-cleanup.md`](../specs/c-cleanup.md)) when locus became
 heuris-first (ADR-011). They are kept as history and for their measurements; nothing here is a
-current plan. The current plan is [`../redesign/next-plan.md`](../redesign/next-plan.md).
+current plan. The current plan is [`../plan/next-plan.md`](../plan/next-plan.md).
 
 Still worth reading before the plan's phase 3:
 

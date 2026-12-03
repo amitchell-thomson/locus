@@ -14,7 +14,7 @@ The existing CLAUDE.md is 706 lines about the current engine, much of it hard-wo
 (silent-failure class, VRAM choreography, idempotent ingest) that stay true for the library.
 
 ## Decision
-- `docs/redesign/plan.tex` (v4, final) and `info.tex` are the source of truth for the redesign.
+- `docs/design/plan.tex` (v4, final) and `info.tex` are the source of truth for the redesign.
 - CLAUDE.md gets a new section 0 on top: what is changing, where the plan is, how the build runs,
   and which existing sections describe parts being removed. The existing sections are kept intact
   and shrink as their code is removed slice by slice, rather than being rewritten up front.

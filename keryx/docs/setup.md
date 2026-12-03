@@ -15,7 +15,7 @@ The example already has your four accounts and the Mail.app account ids found on
 
 Personal Gmail goes through Mac Mail, like the OQTS accounts (Alec, 2026-10-20): no Google Cloud project or OAuth. The Gmail API backend still exists (`backend = "gmail"` + `keryx auth gmail`) if it's ever wanted; it needs a published OAuth app with public home and privacy pages.
 
-**Archiving needs IMAP** (spec `docs/redesign/slices/keryx-gmail-imap.md`, 28 Oct). Mail cannot archive these accounts for keryx: on Personal it uploaded a copy and deleted the original, on OQTS it never told Gmail. So keryxd changes Gmail's Inbox label itself, and nothing else. For each Gmail account (Personal, OQTS):
+**Archiving needs IMAP** (spec `docs/specs/keryx-gmail-imap.md`, 28 Oct). Mail cannot archive these accounts for keryx: on Personal it uploaded a copy and deleted the original, on OQTS it never told Gmail. So keryxd changes Gmail's Inbox label itself, and nothing else. For each Gmail account (Personal, OQTS):
 
 1. At <https://myaccount.google.com/apppasswords> (signed in as that account; it needs 2-Step Verification on), make an app password named `keryx`. Google shows 16 letters in four groups.
 2. In a terminal, store it; `security` asks for it, so it never appears in your shell history:

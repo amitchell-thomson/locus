@@ -5,7 +5,7 @@ and the server, his project repositories, his library of papers, lecture notes a
 and his learning, held in one place and served to any Claude (laptop, claude.ai, the phone)
 through one MCP server. It runs on a home server (`compute-node`) and the laptop.
 
-**Where it is going:** [`docs/redesign/next-plan.md`](docs/redesign/next-plan.md) (3 Dec 2026):
+**Where it is going:** [`docs/plan/next-plan.md`](docs/plan/next-plan.md) (3 Dec 2026):
 trust in every action first, then the split with the kosmos desktop, then one loop that answers
 and resurfaces everything he writes or asks, then the UI redesign. Where it stands now:
 [`state.md`](state.md). How not to break it: [`CLAUDE.md`](CLAUDE.md).
@@ -64,5 +64,5 @@ derived. Rust (ratatui) for the locus window, kairos and keryx.
 
 Until November 2026 locus was a document engine with a daily tablet page (Develop, Consider,
 Answered, Recall), discovery and a belief layer. That engine was removed in cleanup C
-(`docs/redesign/slices/c-cleanup.md`) when locus became heuris-first (ADR-011). The answering of
+(`docs/specs/c-cleanup.md`) when locus became heuris-first (ADR-011). The answering of
 margin questions and spaced recall come back, rebuilt on heuris, in the plan's phase 3.

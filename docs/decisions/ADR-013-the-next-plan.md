@@ -13,7 +13,7 @@ time plot wrong; and nothing answered or resurfaced his margin notes (the August
 went with the old engine in cleanup C). The kosmos desktop (27 Nov) now draws a home of its own.
 
 ## Decision
-The order of work is [`docs/redesign/next-plan.md`](../redesign/next-plan.md): phase 1 trust,
+The order of work is [`docs/plan/next-plan.md`](../plan/next-plan.md): phase 1 trust,
 phase 2 the shape with kosmos, phase 3 one loop for everything he writes or asks (Review), phase
 4 the UI redesign, phase 5 visible adaptation. Built through three specs, each approved first: T
 (phase 1), A (phases 3 and 5, absorbing L12 and the nightly reading digest of ADR-012), U (phases

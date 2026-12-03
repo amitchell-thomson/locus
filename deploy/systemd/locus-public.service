@@ -7,7 +7,7 @@
 # passphrase is also in the laptop's Keychain as `locus-public-passphrase`.
 [Unit]
 Description=locus public MCP for claude.ai (OAuth, behind Tailscale Funnel)
-Documentation=file:///home/alec/server-projects/locus/docs/redesign/slices/h1-index-and-tools.md
+Documentation=file:///home/alec/server-projects/locus/docs/specs/h1-index-and-tools.md
 After=network-online.target tailscaled.service
 Wants=network-online.target
 StartLimitIntervalSec=0

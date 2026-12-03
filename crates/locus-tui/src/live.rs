@@ -1,4 +1,4 @@
-//! Home live (spec `docs/redesign/slices/home-live.md`): what Home shows about your projects,
+//! Home live (spec `docs/specs/home-live.md`): what Home shows about your projects,
 //! read from where it is true, laid over the fixtures as `calendar::apply` lays the calendar.
 //!
 //! - **Sessions** (H1, H2) come from Claude Code's own per-process files,

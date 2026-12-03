@@ -1,6 +1,6 @@
 # keryx: a thread you can read at a glance, and replies that look normal
 
-**Closed:** built 11 Nov; its §6 and the thread model are `../next-plan.md` step 19.
+**Closed:** built 11 Nov; its §6 and the thread model are `../plan/next-plan.md` step 19.
 
 **State:** built 2026-11-11 (T1–T4 c203953, R1 460ecfb); §6 not built · **Written:** 2026-11-11 · **Part of:**
 [keryx-joins-locus.md](keryx-joins-locus.md)

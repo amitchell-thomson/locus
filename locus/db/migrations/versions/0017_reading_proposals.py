@@ -4,7 +4,7 @@ Revision ID: 0017
 Revises: 0016
 Create Date: 2026-07-31
 
-Phase 4, step 1: the ACCEPT LOOP (docs/reading-discovery-plan.md). Three changes, all agent
+Phase 4, step 1: the ACCEPT LOOP (docs/archive/reading-discovery-plan.md). Three changes, all agent
 state — the ingest spine is untouched (principles 7-9).
 
 `reading_proposals` — one row per candidate work, carried through its whole life:

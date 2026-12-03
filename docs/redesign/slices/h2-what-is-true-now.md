@@ -1,5 +1,7 @@
 # H2: what is true now
 
+**Closed:** done 13 Nov 2026.
+
 **State:** approved 11 Nov 2026 with your amendments (D1 slots widened, D6 deferred to the Canvas pull, D7 noted) · **Written:** 2026-11-11 · **Runs in:** `claude` (locus-dev)
 **From:** heuris v2 (accepted 10 Nov), sections A, B ("Facts, and how they are kept honest"), D, F, I
 row H2, K ("decided in H2"); ADR-011 decisions 3 and 9.

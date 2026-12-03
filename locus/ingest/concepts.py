@@ -15,7 +15,7 @@ summaries — all doc/section-level prose where an 8B model is reliable, the sam
 `metric`/`theorem` entities in the SAME (name, type) space as paper entities. Once `locus link`
 runs, its deterministic tiers merge "regime switching" on the regime repo with "regime
 switching" in the regime papers, and the project finally links. See
-docs/code-concept-extraction-plan.md.
+docs/archive/code-concept-extraction-plan.md.
 
 A doc-level single call, like synthesis (and like synthesis, not pass_cached). Grounding +
 stoplist + cap guards mirror the entity pass: a missed concept is fragmentation, a junk

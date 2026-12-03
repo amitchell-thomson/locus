@@ -3,7 +3,7 @@
 > Status: **complete, 2026-07-24.** Overall verdict: **GO**, with one gating item (v6 renderer
 > fidelity) to resolve at the top of Phase 1. Spikes per the plan §17 Phase 0 / §18.
 > Throwaway harness: `scripts/benchmarks/routing_spike.py` (+ `routing_spike_out.json`).
-> This is a decision record; the plan is `docs/obsidian-agent-layer-plan.md`.
+> This is a decision record; the plan is `docs/archive/obsidian-agent-layer-plan.md`.
 
 ## Verdict per spike
 

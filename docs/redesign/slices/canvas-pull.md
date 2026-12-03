@@ -1,5 +1,7 @@
 # P: the Canvas pull, and `~/files` and the tablet in step
 
+**Closed:** done 15 Nov 2026 (files, deadlines, syllabi as topics; Q31 passes).
+
 **State:** approved 14 Nov 2026 with two amendments: syllabi are structured, per submodule (P-D9); no ink or notebook snapshots in `~/files`, and a clear split of what lives where (P-D0, P-D5). Waiting on the Canvas token (you, 15 Nov) · **Written:** 2026-11-14 · **Runs in:** `claude` (locus-dev)
 
 **From:** your order of 13 Nov (cleanup, then this, then L), and your words: "I will want sheets/

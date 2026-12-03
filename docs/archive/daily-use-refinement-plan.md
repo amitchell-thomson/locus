@@ -264,7 +264,7 @@ intersect**. `compose_daily.build_blessings` is deleted; the `B*` anchor and
 
 The abandonment reason must *do* something: it writes `acceptance_log(surface='discovery')` with
 the stated reason, folding into the per-`why_kind` channel prior that already tunes what gets
-proposed (`docs/reading-discovery-plan.md` §8).
+proposed (`docs/archive/reading-discovery-plan.md` §8).
 
 `locus review` is already taken by SM-2, hence `decide`.
 

@@ -1,5 +1,7 @@
 # Home live
 
+**Closed:** done 10 Nov 2026.
+
 **State:** approved 10 Nov 2026, with changes ("go with recommendations") · **Written:** 2026-11-10 · **Runs in:** `claude` (locus-dev)
 
 **From:** your 9 Nov priorities ("wished home page project view was live"), first in the build

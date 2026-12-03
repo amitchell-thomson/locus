@@ -4,7 +4,7 @@ Revision ID: 0023
 Revises: 0022
 Create Date: 2026-08-02
 
-Step 2 of `docs/daily-use-refinement-plan.md`. Three additions, each answering something the
+Step 2 of `docs/archive/daily-use-refinement-plan.md`. Three additions, each answering something the
 owner said in the requirements interview.
 
   `daily_shown`                THE NO-REPEAT LEDGER. "I dont want to see the same thing twice on

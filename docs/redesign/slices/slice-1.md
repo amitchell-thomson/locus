@@ -1,5 +1,7 @@
 # Slice 1 — Every screen, on fixtures
 
+**Closed:** the design rounds are done and Home, calendar and mail are in use; the report was never written. The UI's next round is `../next-plan.md` phases 2 and 4 (spec U).
+
 **State:** approved 2026-10-19, in progress · **Written:** 2026-10-19
 **Plan:** F, row 1; B.4; D (all of it, incl. D.1 branch graph, D.2 symbols); G (first bullet);
 R5, R9, R11. Runs beside Slice 0.

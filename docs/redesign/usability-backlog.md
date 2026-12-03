@@ -3,9 +3,8 @@
 **3 Dec: every item here is placed in [`next-plan.md`](next-plan.md)** (by its number in brackets),
 which now sets the order.
 
-Gripes from using locus day to day, written down by Alec on 18 Nov. **Not to be actioned yet**:
-they wait until what is on the plan is done (the OXDAQ plan and cpp-oxdaq curriculum, L4 and L5,
-the nightly reading digest, the closing pass). Then they are the next round of small fixes.
+Gripes from using locus day to day, written down by Alec on 18 Nov. Parked until 3 Dec; now each
+is a step of `next-plan.md`, worked in that order.
 
 His overall verdict, for context: "The system is gradually getting better and better and closer
 to what I envisioned ... I am definitely using kairos, and I do enjoy looking at home and at

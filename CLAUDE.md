@@ -35,10 +35,11 @@ redesign, then visible adaptation. A session starting work in this repo begins t
 first unticked step, check its spec (T, A or U) is approved, and if not, write it for his approval
 first. It supersedes the older "next" lists below and in `state.md`.
 
-**Where it stands (16 Nov 2026).** Done: Slice 0, Home live, H1 (the index and its tools), H2
-(what is true now: the facts ledger, records, briefs), C (the cleanup), P (the Canvas pull,
-[`docs/redesign/slices/canvas-pull.md`](docs/redesign/slices/canvas-pull.md)). Next: L
-(learning), then the nightly reading digest (ADR-012), each spec first. [`state.md`](state.md)
+**Where it stands (3 Dec 2026).** Done: Slice 0, Home live, H1 (the index and its tools), H2
+(what is true now: the facts ledger, records, briefs), C (the cleanup), P (the Canvas pull). L
+(learning, [`docs/redesign/slices/l-learning.md`](docs/redesign/slices/l-learning.md)) is half
+built: L1 to L3, L10 (the record) and L11 (the nightly pass); its Review (L12) and screen (L6)
+are now steps of the plan above. [`state.md`](state.md)
 says where the repo stands in about 20 lines (template
 [`docs/templates/state.md`](docs/templates/state.md)).
 
@@ -47,6 +48,7 @@ says where the repo stands in about 20 lines (template
 | Part | Where | What it does |
 | --- | --- | --- |
 | heuris | `locus/heuris/` | The live memory: one index over everything, the facts ledger, records, briefs, the MCP tools |
+| learning | `locus/heuris/learning*.py`, `curriculum.py` | Spec L: goals, curricula, pace into kairos; the learning record (observations, cards) and the nightly pass over learning chats. Sessions run in `~/files/Learning` (its own `CLAUDE.md`) |
 | library | `locus.db`, `locus/ingest_pipeline.py`, `locus/extract/`, `locus/ingest/`, `locus/retrieve/` | Faithful reading of PDFs, slides and code, and search over them. **Frozen: fixes only, no features** |
 | capture | `locus/capture/`, `locus/reading/` | The reMarkable: his notebooks, his marks on PDFs, documents sent to read |
 | kairos | `kairos/` (own [`CLAUDE.md`](kairos/CLAUDE.md)) | Calendar and tasks; kairosd is the single writer to iCloud |
@@ -80,7 +82,7 @@ so the library is filtered and ranked in the same index; the syllabi are items a
   model prose whose pointers are checked against the records it was given.
 - **The tools** (`locus/mcp_server.py` over `locus/heuris/tools.py`): `context`, `search`, `open`,
   `timeline`, `waiting`, `facts`, `remember`, `forget`, plus capture's `capture`, `to_remarkable`
-  and `markups`, and **kairos's and keryx's tools as `kairos_*` and `keryx_*`** (one locus MCP,
+  and `markups`, learning's `learning_brief`, `learning_observe` and `learning_cards`, and **kairos's and keryx's tools as `kairos_*` and `keryx_*`** (one locus MCP,
   18 Nov: `locus/mcp_gateway.py` forwards them with MCP-only tokens; the daemons still decide
   risk; keryxd is reached on the laptop through `tailscale serve` on :7421). Served by `locus serve` (unit `locus-http.service`,
   `http://compute-node:7422/mcp`, bearer token in `~/.config/locus/http.env` on the server and
@@ -217,8 +219,13 @@ creates its tables with `CREATE TABLE IF NOT EXISTS` and versions the index by
 
 - The index (derived): `items`, `item_people`, `chunks`, `chunk_fts`, `chunk_vec`, `file_state`,
   `sources`.
-- The ledger (NOT derived): `facts`, `fact_log` (`LEDGER_SCHEMA` in `locus/heuris/facts.py`).
-- Derive's own: `batches`, `fact_reads` (`locus/heuris/derive.py`), `records`, `briefs`.
+- The ledger (NOT derived; `backup.LEDGER_TABLES`): `facts`, `fact_log` (`locus/heuris/facts.py`);
+  learning state `goals`, `topics`, `topic_evidence`, `pace`, `curricula`, `goal_tasks`,
+  `goal_sync`; the learning record `observations`, `cards`, `card_reviews`
+  (`locus/heuris/learning_record.py`).
+- Derive's own: `batches`, `fact_reads` (`locus/heuris/derive.py`), `records`, `briefs`,
+  `learning_reads` (`locus/heuris/learning_nightly.py`).
+- Syllabi: `syllabus`, `syllabus_links` (`locus/heuris/syllabus.py`).
 
 **Taxonomy** (ADR-006): `taxonomy/areas.toml`, `taxonomy/registry.toml` (every project, course,
 application and role, read by heuris, kairos and the TUI) and `taxonomy/fact-slots.toml`.
@@ -335,6 +342,8 @@ locus/
 │   ├── public_auth.py   # OAuth for the public listener
 │   ├── heuris/          # db · index · run · tools · facts · derive · records · briefs
 │   │   │                #   documents · registry · mail_push · repos_push · files_push
+│   │   │                #   syllabus · learning · learning_plan · curriculum · learning_record
+│   │   │                #   learning_nightly
 │   │   └── sources/     # mail · calendar · chats · repos · files
 │   ├── agent/           # claude (the one model runner) · usage · budget · journal · state · promote
 │   ├── capture/         # device · sent · rmdoc · annotate · mark_text · review · loop_a · loop_b
@@ -351,10 +360,11 @@ locus/
 │       backup.py · config.py
 ├── deploy/              # deploy.sh · server-sync.sh · systemd/ · heuris/ files/ (launchd)
 │                        #   kairos/ keryx/ transcripts/
-├── docs/                # redesign/ (plans, slices) · decisions/ (ADRs) · templates/
+├── docs/                # redesign/ (next-plan.md, plans, slices) · decisions/ (ADRs) · templates/
+│                        #   · archive/ (the old engine's plans, history only)
 ├── scripts/             # ci.sh (the Rust gate) · mcp_smoke.py · analysis/ (evidence; many no
 │                        #   longer run: they import deleted modules)
-├── tests/               # model-free by default (770 passing after C2)
+├── tests/               # model-free by default (about 870)
 └── data/                # incoming/ raw/ notes/ backups/ cache/ logs/ state/ · locus.db · heuris.db
 ```
 

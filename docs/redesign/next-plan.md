@@ -122,6 +122,6 @@ top. Then adaptation he can see.
 - [ ] **25. A weekly "what locus learned" note:** new facts, profile changes, questions answered,
   cards made, suggestion acceptance rates.
 - [ ] **26. Leftovers:** L7 (code practice), L8 (QUAST), L9 (report); bug-hunt leftovers;
-  `CLAUDE.md` and `state.md` refresh; rotate the public passphrase and the old master tokens; the
+  keep `CLAUDE.md` and `state.md` current (refreshed 3 Dec); rotate the public passphrase and the old master tokens; the
   Oxford list-mail rule; accept the three locus snapshot tests failing since the kosmos registry
   entry (`e772b9c`).

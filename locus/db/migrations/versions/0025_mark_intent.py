@@ -4,7 +4,7 @@ Revision ID: 0025
 Revises: 0024
 Create Date: 2026-08-02
 
-Step 4 of `docs/daily-use-refinement-plan.md`. Asked what an underline means, he gave three
+Step 4 of `docs/archive/daily-use-refinement-plan.md`. Asked what an underline means, he gave three
 answers, not one: "something I think is important, something I dont understand, or an idea I have
 linking to the content of that passage (eg. I read part of a paper that I think describes a
 concept or technique that would be useful to try in one of my projects)."

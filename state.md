@@ -14,6 +14,8 @@
   cpp-oxdaq (64, built from ROUNDS.md in rounds) live in kairos at 5 h a week in term and 8 in
   vacations each; sessions adjust their topic and `locus learn sync` re-spreads (19 Nov).
   1 Dec: both paused 1–6 Dec and raised to 11 h a week for 7 Dec–9 Jan (fact:551).
+  The learning record (L10: observations, cards, `learning_brief`) and the nightly pass over
+  Learning/oxdaq chats (L11) built 22 to 25 Nov; 11 cards wait for Review (plan step 13).
 - kairos (1 Dec): `U` / `kairos unpin` / `kairos_unpin_blocks` hand a pinned block back to the
   scheduler at low risk; `respread` and `pace` print pinned blocks left out of order; `a` with a
   time places a pinned block; the index keeps 183 days back (was 14).
@@ -22,6 +24,7 @@
   keryx approval bypasses, Claude's own MCP-only tokens).
 
 ## Decided
+- 2026-12-03: the next plan (ADR-013, `docs/redesign/next-plan.md`); docs tidied (old engine's plans in `docs/archive/`).
 - 2026-11-18: one locus MCP for everything; Out of Bits is `out-of-bits`, grown from the G-Research AI/ML track.
 - 2026-11-16: Explore / the nightly reading digest joins the first pass (ADR-012, fact:422).
 - 2026-11-16: backups keep the newest 10; Oxford list mail stays reviewed in Approve for now.
@@ -39,4 +42,3 @@
 - The public passphrase now guards mail too: rotate it if it is short or reused.
 - Rotate the old master tokens for kairos and keryx (they sat in Claude's config).
 - Oxford staff mail via lists counts as automated: change the rule, or keep catching it in Approve.
-- CLAUDE.md has drifted (Canvas "next", `library_candidates`, units list): refresh it.

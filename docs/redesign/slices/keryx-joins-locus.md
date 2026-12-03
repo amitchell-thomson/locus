@@ -1,5 +1,7 @@
 # keryx joins locus: one app, then a mail view you would rather use than Mail
 
+**Closed:** keryx is live and sends (X4 done); the report below stayed interim. What is left of keryx is in `../next-plan.md` (steps 3, 4, 19).
+
 **State:** approved 2026-10-26, in progress · **Written:** 2026-10-26 · **Runs in:** `locus slice 1`
 **Decision:** [ADR-008](../../decisions/ADR-008-kairos-joins-locus.md) ("keryx will later too").
 **From:** your words, 26 Oct: "lets begin refining it to something I actually find easier and

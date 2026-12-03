@@ -1,5 +1,7 @@
 # C: cleanup (less, simpler, and safe when the day changes)
 
+**Closed:** done 13 to 15 Nov 2026; C5 (the live day) stays parked.
+
 **State:** approved 13 Nov 2026 with amendments: C5 (the live day) is parked ("I need to think about that some more"), except D3a, which is yes; D3b is paused with it. The System and Budget page stays and becomes live ("it should properly show real data as that real data exists"). D5 goes with the Canvas pull, as recommended · **Written:** 2026-11-13 · **Runs in:** `claude` (locus-dev)
 **From:** your 13 Nov message: "before we implement anything new, I would like to tackle messiness
 and overcomplication, as those are the most pressing problems with the system", including "an

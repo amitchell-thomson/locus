@@ -12,7 +12,7 @@ After this:
     locus link              # fold the new concept surfaces into entity_aliases
     locus export-obsidian   # the orphaned projects should now link
 
-See docs/code-concept-extraction-plan.md §8. Run:
+See docs/archive/code-concept-extraction-plan.md §8. Run:
     uv run python -m scripts.backfill_code_concepts [--dry-run]
 """
 

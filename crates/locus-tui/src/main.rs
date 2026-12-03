@@ -480,6 +480,9 @@ fn run(mut app: App) -> Result<()> {
     // something new, the chat's words, a note, a request from kairos or keryx, the turning glyph
     // while one is drawn, the shown minute moving on, and a new colour scheme (`theme apply`).
     let mut dirty = true;
+    // Key to paint, per window (spec T, T5): the first key since the last frame, logged when drawn.
+    let mut key_at: Option<(Instant, String)> = None;
+    let mut paints = locus_contract::actions::ActionLog::open("locus");
     let mut frames = 0u64;
     let mut drawn_palette = 0u64;
     let mut drawn_minute = i64::MIN;
@@ -615,6 +618,9 @@ fn run(mut app: App) -> Result<()> {
                 let drawn = terminal.draw(|f| ui::draw(f, &app));
                 ratatui::crossterm::execute!(std::io::stdout(), ratatui::crossterm::terminal::EndSynchronizedUpdate)?;
                 drawn?;
+                if let Some((k, name)) = key_at.take() {
+                    paints.paint(&name, k.elapsed().as_millis() as u64);
+                }
                 slowest = slowest.max(t.elapsed());
                 first_frame.get_or_insert_with(|| started.elapsed());
                 frames += 1;
@@ -651,7 +657,12 @@ fn run(mut app: App) -> Result<()> {
                 // Any event can change the screen: a key, the mouse in the chat, a resize.
                 dirty = true;
                 match event::read()? {
-                    Event::Key(k) if k.kind == KeyEventKind::Press => app.on_key(k),
+                    Event::Key(k) if k.kind == KeyEventKind::Press => {
+                        if key_at.is_none() {
+                            key_at = Some((Instant::now(), format!("{:?}", k.code).to_lowercase()));
+                        }
+                        app.on_key(k)
+                    }
                     Event::Mouse(m) if app.screen() == ScreenId::Chat => match m.kind {
                         event::MouseEventKind::ScrollUp => ui::chat::scroll(&mut app, 3),
                         event::MouseEventKind::ScrollDown => ui::chat::scroll(&mut app, -3),

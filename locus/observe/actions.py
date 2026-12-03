@@ -115,6 +115,10 @@ def read(path: Path | None = None, since: datetime | None = None) -> list[Action
             a.seen_ms = ms
         elif phase == "paint" and a.paint_ms is None:
             a.paint_ms = ms
+            # A key's own paint (T5) is a moment of its own, with no key moment before it.
+            if a.started is None:
+                a.started = _ts(e.get("ts", ""))
+                a.what = e.get("what", "")
         elif phase == "back":
             a.back = True
         elif phase == "unconfirmed":
@@ -144,6 +148,8 @@ def lag_table(acts: list[Action]) -> list[tuple[str, int, int, int]]:
 
 def render(acts: list[Action], problems_only: bool = False) -> str:
     lines: list[str] = []
+    # Bare key paints (T5) are for --lag, not the list of actions.
+    acts = [a for a in acts if not a.what.startswith("key:")]
     shown = [a for a in acts if a.problem] if problems_only else acts
     for a in shown:
         when = a.started.strftime("%d %b %H:%M:%S") if a.started else "?"

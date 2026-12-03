@@ -117,6 +117,34 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
     type Fetched = (chrono::DateTime<Utc>, Result<Option<(cache::Index, String)>, String>);
     let poller = Daemon::from_config(&cfg).ok().map(std::sync::Arc::new);
     let (itx, irx) = mpsc::channel::<Fetched>();
+    // kairosd's state beside the calendar, fetched off the screen's thread (spec T, T5).
+    let (rtx, rrx) = mpsc::channel::<app::Remote>();
+    if let Some(d) = Daemon::from_config(&cfg).ok().map(|d| d.interactive(true)) {
+        let (qtx, qrx) = mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            while qrx.recv().is_ok() {
+                // A burst of asks is one fetch.
+                while qrx.try_recv().is_ok() {}
+                if rtx.send(app::fetch_remote(&d)).is_err() {
+                    return;
+                }
+            }
+        });
+        app.remote_worker = Some(qtx);
+    }
+    // A held move's write, off the screen's thread (T5), one at a time and in order.
+    let (dtx, drx) = mpsc::channel::<app::HeldDone>();
+    if let Some(d) = Daemon::from_config(&cfg).ok().map(|d| d.interactive(true)) {
+        let (wtx, wrx) = mpsc::channel::<app::HeldWrite>();
+        std::thread::spawn(move || {
+            while let Ok(w) = wrx.recv() {
+                if dtx.send(app::write_held(&d, w)).is_err() {
+                    return;
+                }
+            }
+        });
+        app.write_worker = Some(wtx);
+    }
     // Back on the view and day it showed before a rebuild restarted it (cleanup C7).
     if let Some(v) = std::env::var("KAIROS_REEXEC_VIEW")
         .ok()
@@ -149,6 +177,12 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
         // Days locus asks to open (spec K8).
         let mut inbox = locus_contract::link::OpenFile::kairos();
         let mut last_key: Option<Instant> = None;
+        // Drawn only when something changed, and once a second for the clock (T5: it redrew 4
+        // times a second idle, 20 while a key was held, whatever happened).
+        let mut dirty = true;
+        let mut last_draw = Instant::now();
+        // The first key since the last frame: key-to-paint is logged when that frame is drawn.
+        let mut key_at: Option<(Instant, String)> = None;
         loop {
             // A rebuilt binary takes over in place, once nothing is being typed or open (C7).
             if rebuilt.ready() && app.idle() && last_key.is_none_or(|t| t.elapsed() > locus_theme::rebuilt::IDLE) {
@@ -156,6 +190,7 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
                 return Ok(());
             }
             if let Some(req) = inbox.poll() {
+                dirty = true;
                 // "add-task [for]": the add-task form, For filled (round 7a: one add form).
                 if let Some(rest) = req.strip_prefix("add-task") {
                     let id = rest.trim();
@@ -168,13 +203,27 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
                 }
             }
             app.now = Utc::now() + skew;
-            terminal.draw(|f| ui::draw(f, &app)).map_err(|e| e.to_string())?;
-            // Remote state (pending approvals, tasks) every 30 s; first time right after the first frame.
+            if dirty || last_draw.elapsed() >= Duration::from_secs(1) {
+                terminal.draw(|f| ui::draw(f, &app)).map_err(|e| e.to_string())?;
+                last_draw = Instant::now();
+                dirty = false;
+                if let Some((t, k)) = key_at.take() {
+                    app.actions.paint(&k, t.elapsed().as_millis() as u64);
+                }
+            }
+            // Remote state (pending approvals, tasks) every 30 s, off this thread.
             if last_remote.elapsed() > Duration::from_secs(30) {
-                app.refresh_remote();
+                app.refresh_remote_soon();
                 last_remote = Instant::now();
+            }
+            while let Ok(d) = drx.try_recv() {
+                app.held_done(d);
+                dirty = true;
+            }
+            if let Ok(r) = rrx.try_recv() {
+                app.apply_remote(r);
                 maybe_prompt_checkin(&mut app);
-                continue;
+                dirty = true;
             }
             // A write just finished: fetch the index now (and ignore one
             // requested before the write, which can't show it).
@@ -206,6 +255,7 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
                         etag = Some(tag);
                         server_idx = Some(idx.clone());
                         app.set_server_index(idx, requested);
+                        dirty = true;
                     }
                     Ok(None) => {
                         online = true;
@@ -213,6 +263,7 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
                             && let Some(idx) = &server_idx
                         {
                             app.set_server_index(idx.clone(), requested);
+                            dirty = true;
                         }
                     }
                     Err(_) => online = false,
@@ -239,6 +290,7 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
                         && (rebuilt || idx.built_at != app.index.built_at)
                     {
                         app.set_index(idx);
+                        dirty = true;
                     }
                     last_reload = Instant::now();
                 }
@@ -253,12 +305,17 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
                         && let Some(key) = map_key(k)
                     {
                         last_key = Some(Instant::now());
+                        dirty = true;
+                        if key_at.is_none() {
+                            key_at = Some((Instant::now(), format!("{key:?}").to_lowercase()));
+                        }
                         if app.message.is_some() && matches!(app.mode, Mode::Normal) {
                             app.message = None;
                         }
                         app.key(key);
                         if app.quit {
                             app.release_held();
+                            settle_writes(&mut app, &drx);
                             app.run_deferred();
                             return Ok(());
                         }
@@ -274,7 +331,13 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
             if !app.deferred.is_empty() {
                 // Draw the optimistic change first, then do the round trip.
                 terminal.draw(|f| ui::draw(f, &app)).map_err(|e| e.to_string())?;
+                last_draw = Instant::now();
+                if let Some((t, k)) = key_at.take() {
+                    app.actions.paint(&k, t.elapsed().as_millis() as u64);
+                }
+                settle_writes(&mut app, &drx);
                 app.run_deferred();
+                dirty = true;
             }
         }
     })();
@@ -288,6 +351,20 @@ pub fn run(cfg: Config, path: PathBuf) -> Result<(), String> {
         return Err(format!("could not restart after the rebuild: {err}"));
     }
     result
+}
+
+/// Wait for held moves still being written before any other write, so writes stay in the order
+/// they were made (an undo cannot overtake the move it undoes).
+fn settle_writes(app: &mut App, drx: &mpsc::Receiver<app::HeldDone>) {
+    while app.writes_in_flight > 0 {
+        match drx.recv_timeout(Duration::from_secs(15)) {
+            Ok(d) => app.held_done(d),
+            Err(_) => {
+                app.writes_in_flight = 0;
+                app.set_message("kairosd did not answer a move in 15 s", true);
+            }
+        }
+    }
 }
 
 /// After the evening check-in time, show the check-in once per day.

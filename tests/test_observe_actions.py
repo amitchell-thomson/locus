@@ -45,11 +45,19 @@ def test_since_and_lag(tmp_path):
     _write(
         p,
         [
-            {"ts": "2026-12-03T11:00:00+00:00", "app": "kairos", "id": f"c{i}", "phase": "key", "what": "move"}
-            for i in range(4)
-        ]
-        + [{"ts": "2026-12-03T11:00:00+00:00", "app": "kairos", "id": f"c{i}", "phase": "paint", "ms": ms}
-           for i, ms in enumerate([5, 7, 9, 40])],
+            {"ts": "2026-12-03T11:00:00+00:00", "app": "kairos", "id": f"c{i}", "phase": "paint",
+             "what": "key:shiftdown", "ms": ms}
+            for i, ms in enumerate([5, 7, 9, 40])
+        ],
     )
     assert actions.lag_table(actions.read(p)) == [("kairos", 4, 9, 40)]
     assert actions.read(p, since=datetime(2026, 12, 3, 11, 30, tzinfo=timezone.utc)) == []
+
+
+def test_key_paints_are_not_listed_as_actions(tmp_path):
+    p = tmp_path / "a.jsonl"
+    _write(p, [{"ts": "2026-12-03T11:00:00+00:00", "app": "keryx", "id": "x", "phase": "paint",
+                "what": "key:j", "ms": 3}])
+    acts = actions.read(p)
+    assert acts[0].paint_ms == 3
+    assert "key:j" not in actions.render(acts)

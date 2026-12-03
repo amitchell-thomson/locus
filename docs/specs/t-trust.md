@@ -326,5 +326,15 @@ says whether it is right. That last check is his, not a test.
   run's rates. Baseline from the live mirror, 3 Dec: 36 runs, 745 of 807 decided proposals
   accepted as proposed (92%), 211 of 896 filed for something (24%), and every run since 24 Nov
   still undecided (he stopped deciding them). T4's Check needs the next three runs.
+- 2026-12-03, T5. kairos: a held move is written on a writer thread (in order: any other write
+  waits for it), and the six calls after a write run on a fetch thread; the window draws only
+  when something changed, and once a second for the clock (it drew 4 times a second idle).
+  keryx and locus-tui already drew only on change. Every window logs key to paint
+  (`locus actions --lag`). Budgets in `scripts/ci.sh` (release): key to frame p95 under 16 ms,
+  kairos 2.1 ms on 5,000 events, keryx 8.8 ms on 10,000 messages walking the list and a thread.
+  So drawing was never the lag; the blocking network calls were. Not done: the other kairos
+  writes (forms, `u`, check-ins) still run after the frame on the screen's thread, and keryx's
+  long-thread delay was not reproduced on the synthetic mirror; `--lag` on real use will say
+  whether either matters.
 
 ## Report

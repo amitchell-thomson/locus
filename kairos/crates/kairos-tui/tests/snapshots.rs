@@ -1485,6 +1485,34 @@ fn a_lost_selection_moves_nothing() {
 }
 
 #[test]
+fn a_held_move_is_written_off_the_screen_thread_and_put_back_if_refused() {
+    // Spec T, T5: the move's write no longer blocks the keys; its answer comes back later.
+    let (mut a, _t) = app("2026-10-21T08:00:00+01:00");
+    a.daemon = Some(kairos_store::client::Daemon::new("http://127.0.0.1:9", "t").unwrap());
+    let (tx, rx) = std::sync::mpsc::channel();
+    a.write_worker = Some(tx);
+    a.key(Key::Tab);
+    a.sel = a
+        .day_clusters(a.cursor)
+        .iter()
+        .position(|c| c.primary.meta.task_id.as_deref() == Some("task-b4"))
+        .expect("B4 block on Wed");
+    let (s0, _) = a.selected().unwrap().primary.span.bounds(a.tz);
+    a.key(Key::ShiftDown);
+    a.release_held();
+    assert!(a.deferred.is_empty(), "nothing waits on the screen's thread");
+    assert_eq!(a.writes_in_flight, 1);
+    let w = rx.try_recv().expect("sent to the writer");
+    // The writer could not reach kairosd: the move is put back, and said.
+    let d = kairos_store::client::Daemon::new("http://127.0.0.1:9", "t").unwrap();
+    a.held_done(kairos_tui::app::write_held(&d, w));
+    assert_eq!(a.writes_in_flight, 0);
+    let (s1, _) = a.selected().unwrap().primary.span.bounds(a.tz);
+    assert_eq!(s1, s0, "back where it was");
+    assert!(a.message.as_ref().unwrap().1, "said as an error");
+}
+
+#[test]
 fn u_unpins_a_block_you_placed_and_puts_it_back_if_refused() {
     // 1 Dec 2026: a block moved by hand stays put through every plan; U hands it back to the
     // scheduler. Shown at once (the thin dashed edge of a slot kairos may move); refused, the pin

@@ -202,6 +202,8 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
     // state coming back, the editor's screen changing, the clock (its minute; its second while a
     // send counts down) and a new colour scheme (`theme apply`).
     let mut dirty = true;
+    // The first key since the last frame: key-to-paint is logged when that frame is drawn (T5).
+    let mut key_at: Option<(Instant, String)> = None;
     let mut drawn_palette = 0u64;
     let mut drawn_clock = i64::MIN;
     let result = (|| -> Result<(), String> {
@@ -237,6 +239,9 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
                 let _ = crossterm::execute!(std::io::stdout(), crossterm::terminal::EndSynchronizedUpdate);
                 drawn.map_err(|e| e.to_string())?;
                 dirty = false;
+                if let Some((t, k)) = key_at.take() {
+                    app.actions.paint(&k, t.elapsed().as_millis() as u64);
+                }
             }
             // Your terminal's cursor takes the shape Neovim asks for (block, bar), and your own
             // default again once the editor closes.
@@ -352,6 +357,9 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
                 && let Some(key) = map_key(k)
             {
                 last_key = Instant::now();
+                if key_at.is_none() {
+                    key_at = Some((last_key, format!("{key:?}").to_lowercase()));
+                }
                 app.key(key);
                 if app.quit {
                     // What leaving the thread stamped (its read flag) still goes.
@@ -364,6 +372,9 @@ pub fn run_at(cfg: Config, thread: Option<(String, String)>) -> Result<(), Strin
                     let drawn = terminal.draw(|f| ui::draw(f, &app));
                     let _ = crossterm::execute!(std::io::stdout(), crossterm::terminal::EndSynchronizedUpdate);
                     drawn.map_err(|e| e.to_string())?;
+                    if let Some((t, k)) = key_at.take() {
+                        app.actions.paint(&k, t.elapsed().as_millis() as u64);
+                    }
                     app.run_deferred();
                 }
             }

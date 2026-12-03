@@ -151,7 +151,28 @@ fn budgets_10k() {
         keryx_tui::render_to_string(&mut app, 160, 50)
     });
 
-    println!("10k messages: inbox {inbox:?}, search {search:?}, TUI first frame {frame:?}");
+    // Key to frame (spec T, T5, D8: 16 ms): each key handled and the frame drawn, walking the
+    // list and then through the first thread.
+    use keryx_tui::app::Key;
+    let mut per_key = Vec::new();
+    let mut press = |app: &mut keryx_tui::app::App, k: Key| {
+        let t = std::time::Instant::now();
+        app.key(k);
+        let _ = keryx_tui::render_to_string(app, 160, 50);
+        per_key.push(t.elapsed());
+    };
+    for _ in 0..40 {
+        press(&mut app, Key::Down);
+    }
+    press(&mut app, Key::Enter);
+    for _ in 0..20 {
+        press(&mut app, Key::Down);
+    }
+    per_key.sort();
+    let p95 = per_key[per_key.len() * 95 / 100];
+
+    println!("10k messages: inbox {inbox:?}, search {search:?}, TUI first frame {frame:?}, key to frame p95 {p95:?}");
+    assert!(p95.as_millis() < 16, "key to frame p95 {p95:?} ≥ 16 ms");
     assert!(inbox.as_millis() < 30, "inbox {inbox:?} ≥ 30 ms");
     assert!(search.as_millis() < 50, "search {search:?} ≥ 50 ms");
     assert!(frame.as_millis() < 150, "TUI first frame {frame:?} ≥ 150 ms");

@@ -127,12 +127,38 @@ fn budgets_on_5k_events() {
     tui.sort();
     let tui = tui[3].as_secs_f64() * 1000.0;
 
+    // Key to frame (spec T, T5, D8: 16 ms): each key handled and the frame drawn, moving
+    // through days, weeks and the items of a day.
+    let cfg = kairos_core::config::Config::load(&t.path().join("config.toml")).unwrap();
+    let now = chrono::DateTime::parse_from_rfc3339(NOW)
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let mut app = kairos_tui::load(cfg, &t.path().join("config.toml"), now).unwrap();
+    let keys = [
+        kairos_tui::app::Key::Right,
+        kairos_tui::app::Key::Down,
+        kairos_tui::app::Key::Down,
+        kairos_tui::app::Key::Left,
+        kairos_tui::app::Key::Char(']'),
+        kairos_tui::app::Key::Char('['),
+    ];
+    let mut per_key = Vec::new();
+    for k in keys.iter().cycle().take(60) {
+        let t1 = Instant::now();
+        app.key(*k);
+        let _ = kairos_tui::render_to_string(&app, 160, 48);
+        per_key.push(t1.elapsed());
+    }
+    per_key.sort();
+    let key_p95 = per_key[per_key.len() * 95 / 100].as_secs_f64() * 1000.0;
+
     eprintln!(
-        "5k events: cache build {build:.1} ms · next --tmux {next:.1} ms · today {today:.1} ms · TUI first frame {tui:.1} ms"
+        "5k events: cache build {build:.1} ms · next --tmux {next:.1} ms · today {today:.1} ms · TUI first frame {tui:.1} ms · key to frame p95 {key_p95:.1} ms"
     );
     if !cfg!(debug_assertions) {
         assert!(next < 20.0, "kairos next --tmux took {next:.1} ms (budget 20)");
         assert!(today < 50.0, "kairos today took {today:.1} ms (budget 50)");
         assert!(tui < 150.0, "TUI cold start took {tui:.1} ms (budget 150)");
+        assert!(key_p95 < 16.0, "key to frame p95 {key_p95:.1} ms (budget 16)");
     }
 }

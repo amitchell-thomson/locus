@@ -110,6 +110,18 @@ impl ActionLog {
         });
     }
 
+    /// Key to paint (T5): `key` was pressed `ms` ago and its frame is now on screen.
+    pub fn paint(&mut self, key: &str, ms: u64) {
+        let app = self.app.clone();
+        self.write(Event {
+            id: new_id(&app),
+            phase: "paint".into(),
+            what: format!("key:{key}"),
+            ms: Some(ms),
+            ..Event::default()
+        });
+    }
+
     pub fn write(&mut self, mut e: Event) {
         let Some(path) = &self.path else { return };
         if e.ts.is_empty() {

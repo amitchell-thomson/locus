@@ -13,6 +13,7 @@ use std::time::Duration;
 /// Sidecar rows as served by `/api/sidecar`: `(source, uid, meta)`.
 pub type SidecarRows = Vec<(String, String, Meta)>;
 
+#[derive(Clone)]
 pub struct Daemon {
     base: String,
     token: String,

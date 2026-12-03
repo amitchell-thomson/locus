@@ -233,6 +233,14 @@ pub struct App {
     pub squeezed: Vec<(String, DateTime<Utc>, Vec<String>)>,
     pub daemon: Option<Daemon>,
     pub daemon_error: Option<String>,
+    /// Asks the running TUI's worker for a [`Remote`] fetch (T5); `None` fetches in place.
+    pub remote_worker: Option<std::sync::mpsc::Sender<()>>,
+    /// Sends a held move's one write to the running TUI's writer thread (T5); `None` writes in
+    /// place, after the frame (tests, and before the worker starts).
+    pub write_worker: Option<std::sync::mpsc::Sender<HeldWrite>>,
+    /// Held moves sent to the writer and not yet answered: any other write waits for them, so
+    /// `u` right after a move cannot overtake it.
+    pub writes_in_flight: usize,
     pub quit: bool,
     /// Running as the real window: `A`, `T`, `P`, `L` and ⏎ may ask locus to open things and
     /// switch tmux windows. Off in tests and dumps, which only say what they would do.
@@ -334,6 +342,9 @@ impl App {
             grid: std::cell::Cell::new((0, 24 * 60, 0, 24 * 60)),
             patches: Vec::new(),
             sel_lost: false,
+            remote_worker: None,
+            write_worker: None,
+            writes_in_flight: 0,
             actions: locus_contract::actions::ActionLog::off(),
             blocking_overrides: Vec::new(),
             going_overrides: Vec::new(),
@@ -482,41 +493,53 @@ impl App {
 
     // ------------------------------------------------------------ daemon
 
+    /// Fetch pending changes, tasks, check-ins, projects and squeezes now, on this thread (a
+    /// caller that reads them straight after, such as opening a task's form).
     pub fn refresh_remote(&mut self) {
         let Some(d) = &self.daemon else {
             self.daemon_error = Some("daemon not configured".into());
             return;
         };
-        match d.changesets(Some("pending"), 100) {
-            Ok(Ok(v)) => {
+        let r = fetch_remote(d);
+        self.apply_remote(r);
+    }
+
+    /// The same, off the screen's thread when the running TUI has a worker (spec T, T5): after
+    /// every write the window used to wait on six more calls before it took the next key.
+    pub fn refresh_remote_soon(&mut self) {
+        match &self.remote_worker {
+            Some(tx) if tx.send(()).is_ok() => {}
+            _ => self.refresh_remote(),
+        }
+    }
+
+    /// Lay a fetch over the screen's state.
+    pub fn apply_remote(&mut self, r: Remote) {
+        match r.pending {
+            Some(Ok(v)) => {
                 self.pending = v;
                 self.daemon_error = None;
             }
-            Ok(Err(e)) => self.daemon_error = Some(e.to_string()),
-            Err(e) => {
-                self.daemon_error = Some(e.to_string());
+            Some(Err(e)) => {
+                self.daemon_error = Some(e);
                 return;
             }
+            None => {}
         }
-        if let Ok(Ok(t)) = d.tasks("open") {
+        if let Some(t) = r.tasks {
             self.tasks = t;
         }
-        if let Ok(Ok(mut t)) = d.tasks("done") {
-            t.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        if let Some(t) = r.done {
             self.done_tasks = t;
         }
-        if let Ok(Ok(c)) = d.checkin_items() {
+        if let Some(c) = r.checkins {
             self.checkins = c;
         }
-        if let Ok(Ok(p)) = d.projects() {
+        if let Some(p) = r.projects {
             self.projects = p;
         }
-        if let Ok(Ok(p)) = d.plan(true) {
-            self.squeezed = p
-                .squeezed
-                .iter()
-                .flat_map(|s| s.blocks.iter().map(|b| (s.task_id.clone(), b.start, b.reasons.clone())))
-                .collect();
+        if let Some(q) = r.squeezed {
+            self.squeezed = q;
         }
     }
 
@@ -756,7 +779,7 @@ impl App {
                 };
                 self.set_message(msg, false);
                 self.wants_sync = true;
-                self.refresh_remote();
+                self.refresh_remote_soon();
                 applied
             }
             Ok(Err(e)) => {
@@ -1793,6 +1816,20 @@ impl App {
         };
         let i = h.orig;
         let (action, began) = (h.action, h.began);
+        if let Some(tx) = &self.write_worker {
+            self.actions
+                .moment(&action, "sent", None, None, Some(began.elapsed().as_millis() as u64));
+            let w = HeldWrite {
+                orig: i.clone(),
+                req: req.clone(),
+                action: action.clone(),
+                began,
+            };
+            if tx.send(w).is_ok() {
+                self.writes_in_flight += 1;
+                return;
+            }
+        }
         self.deferred.push(Box::new(move |app: &mut App| {
             app.actions
                 .moment(&action, "sent", None, None, Some(began.elapsed().as_millis() as u64));
@@ -1810,6 +1847,23 @@ impl App {
                 }
             }
         }));
+    }
+
+    /// The writer thread's answer to a held move: said, and the move put back if refused.
+    pub fn held_done(&mut self, d: HeldDone) {
+        self.writes_in_flight = self.writes_in_flight.saturating_sub(1);
+        let r = d.result.map(|r| r.map(to_write));
+        let said = match &r {
+            Ok(Ok(w)) => (w.status.as_str().to_string(), None),
+            Ok(Err(e)) => ("refused".to_string(), Some(e.to_string())),
+            Err(e) => ("failed".to_string(), Some(e.to_string())),
+        };
+        let ms = Some(d.began.elapsed().as_millis() as u64);
+        self.actions
+            .moment(&d.action, "answer", Some(&said.0), said.1.as_deref(), ms);
+        if !self.write_applied(r) {
+            self.unpatch(Some(d.orig.clone()), &d.orig.uid);
+        }
     }
 
     /// Make the selected item `minutes` longer (or shorter): its end moves, its start stays.
@@ -2961,6 +3015,78 @@ fn patch_shown(idx: &Index, p: &LocalPatch) -> bool {
         (None, None) => true,
         (Some(want), Some(have)) => want.span == have.span && want.title == have.title && want.key == have.key,
         _ => false,
+    }
+}
+
+/// A held move's one write, for the writer thread (T5).
+pub struct HeldWrite {
+    pub orig: Instance,
+    pub req: api::UpdateEventReq,
+    pub action: String,
+    pub began: std::time::Instant,
+}
+
+/// The writer thread's answer.
+pub struct HeldDone {
+    pub orig: Instance,
+    pub action: String,
+    pub began: std::time::Instant,
+    pub result: Result<Result<serde_json::Value, Rejected>, kairos_store::StoreError>,
+}
+
+/// Write one held move (on the writer thread).
+pub fn write_held(d: &Daemon, w: HeldWrite) -> HeldDone {
+    let result = d.update_event(&w.orig.source, &w.orig.uid, &w.req);
+    HeldDone {
+        orig: w.orig,
+        action: w.action,
+        began: w.began,
+        result,
+    }
+}
+
+/// A squeezed work block: (task id, start, why).
+pub type Squeezed = (String, DateTime<Utc>, Vec<String>);
+
+/// kairosd's state beside the calendar, fetched in one go: each part `None` if its call failed
+/// (kept as it was); `pending` carries the error that marks kairosd unreachable.
+#[derive(Debug, Default)]
+pub struct Remote {
+    pub pending: Option<Result<Vec<Changeset>, String>>,
+    pub tasks: Option<Vec<Task>>,
+    pub done: Option<Vec<Task>>,
+    pub checkins: Option<Vec<api::CheckinItem>>,
+    pub projects: Option<Vec<api::ProjectItem>>,
+    pub squeezed: Option<Vec<Squeezed>>,
+}
+
+/// One [`Remote`] fetch: six calls, safe on any thread.
+pub fn fetch_remote(d: &Daemon) -> Remote {
+    let pending = match d.changesets(Some("pending"), 100) {
+        Ok(Ok(v)) => Ok(v),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(e) => {
+            return Remote {
+                pending: Some(Err(e.to_string())),
+                ..Remote::default()
+            };
+        }
+    };
+    Remote {
+        pending: Some(pending),
+        tasks: d.tasks("open").ok().and_then(Result::ok),
+        done: d.tasks("done").ok().and_then(Result::ok).map(|mut t| {
+            t.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+            t
+        }),
+        checkins: d.checkin_items().ok().and_then(Result::ok),
+        projects: d.projects().ok().and_then(Result::ok),
+        squeezed: d.plan(true).ok().and_then(Result::ok).map(|p| {
+            p.squeezed
+                .iter()
+                .flat_map(|s| s.blocks.iter().map(|b| (s.task_id.clone(), b.start, b.reasons.clone())))
+                .collect()
+        }),
     }
 }
 

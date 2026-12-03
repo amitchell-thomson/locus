@@ -2,11 +2,12 @@
 source: crates/locus-tui/tests/dump.rs
 expression: "dump::render(&a, 95, 38).unwrap()"
 ---
-╭ projects · 6 live ──────────────────────────────────────────────────────────────────────────╮
-│─ live · 6 ──────────────────────────────────────────────────────────────────────────────────│
+╭ projects · 7 live ──────────────────────────────────────────────────────────────────────────╮
+│─ live · 7 ──────────────────────────────────────────────────────────────────────────────────│
 │▌  󱓟 quast                     󰹇 needs you 35m  wants to run the full battery on… 2 sessions │
 │   󱓟 Learning                  󰤄 no sessions                                                 │
 │   󱓟 locus                     󰹇 needs you 20m  wants to restart the locus HTTP … 3 sessions │
+│   󱓟 kosmos                    󰤄 no sessions                                                 │
 │   󱓟 OQTS                      󰤄 no sessions                                                 │
 │   󱓟 3YP                       󰤄 no sessions                                                 │
 │   󱓟 Out of Bits               󰤄 no sessions                                                 │
@@ -22,7 +23,6 @@ expression: "dump::render(&a, 95, 38).unwrap()"
 │─ running, not registered · none ────────────────────────────────────────────────────────────│
 │                                                                                             │
 │─ in ~/local-projects, not registered · none ────────────────────────────────────────────────│
-│                                                                                             │
 │                                                                                             │
 │                                                                                             │
 │                                                                                             │

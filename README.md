@@ -21,7 +21,7 @@ and resurfaces everything he writes or asks, then the UI redesign. Where it stan
 | **Capture** (`locus/capture/`) | The reMarkable: notebooks transcribed, marks on PDFs read back with the passage each was about; documents sent to read |
 | **Learning** (`locus/heuris/learning*.py`, spec L) | Goals, curricula grounded in his notes, topics placed in kairos at a weekly pace; sessions that start from what he has been seen to know and record what he showed and asked; a nightly pass over his learning chats |
 | **The library** (`locus.db`) | Faithful reading of PDFs, slides and code, and search over them. Frozen: fixes only |
-| **The locus window** (`crates/locus-tui/`) | Home, Approve, Tasks, Projects, Chat, System, Budget; kairos and keryx beside it in one tmux session |
+| **The locus window** (`crates/locus-tui/`) | Home, Approve, Tasks, Projects, Learning, Chat, System, Budget; kairos and keryx beside it in one tmux session |
 
 ## Design commitments
 

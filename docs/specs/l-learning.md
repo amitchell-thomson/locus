@@ -1,6 +1,6 @@
 # L: learning, from a goal to a curriculum you work through
 
-**Now (3 Dec 2026):** L1 to L3, L10 and L11 built; L4 partly; L5 superseded. L12 (Review) and L6 (the screen) are folded into `../plan/next-plan.md` steps 13 and 21; L7, L8 and L9 are step 26.
+**Now (3 Dec 2026):** L1 to L3, L10 and L11 built; L4 partly; L5 superseded. L6 (the screen) is partly built (goals and curricula, live since 16 Nov). L12 (Review) and the rest of L6 are folded into `../plan/next-plan.md` steps 13 and 21; L7, L8 and L9 are step 26.
 
 **State:** approved 16 Nov 2026 ("spec fine"), with one amendment: the learning documents live in
 `~/files/Learning/` is the one place for documents and code, a git repo synced with the tablet

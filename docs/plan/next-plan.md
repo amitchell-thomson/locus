@@ -3,7 +3,8 @@
 **Status:** agreed in outline by Alec, 3 Dec 2026 ("this perfectly outlines what I am looking for").
 Each phase is built only through an approved spec (ADR-002): **T** (phase 1), **A** (phases 3 and
 5), **U** (phases 2 and 4). No spec is written yet: the first job of any session picking this up
-is to write spec T (`docs/specs/t-trust.md`; or all three as outlines, if he asks) and get his
+is to write spec T alone (`docs/specs/t-trust.md`, from `docs/templates/spec.md`; all three as
+outlines only if he asks) and get his
 approval. Tick steps off here (`[x]`, with the date and commit) as they land.
 
 This plan replaces the "Next" order in `state.md` and the ordering note in
@@ -50,15 +51,16 @@ top. Then adaptation he can see.
 
 ## Phase 1: every action trustworthy (spec T)
 
-- [ ] **1. Find the disappear-and-reappear cause once, for every app.** Probably the window shows
-  the change, then a poll brings back the old state before the write lands (I think; to be
-  measured). Log every archive, file, mark-for and block move: what was sent, what the daemon
+- [ ] **1. Find the disappear-and-reappear cause once, for every app.** A hypothesis only, NOT a
+  diagnosis: the window shows the change, then a poll brings back the old state before the write
+  lands. Measure before fixing. Log every archive, file, mark-for and block move: what was sent, what the daemon
   answered, when the screen changed.
 - [ ] **2. One fix in keryx, kairos and Approve.** A change is held on screen as pending until the
   daemon confirms it; a refusal says why and keeps the item visible. Nothing silently vanishes.
 - [ ] **3. The known bugs:** kairos selection jumps and moves the wrong item [5]; more time on a
-  task planned nothing [6c]; keryx `f`/`m` drops the choice [8]; Approve's "locus said no" and the
-  vanished item [7b]; OQTS shared out of cleanups entirely [8].
+  task planned nothing [6c]; keryx `f`/`m` drops the choice [8, "drops my assignment"]; Approve's
+  "locus said no" and the vanished item [7b]; OQTS shared out of cleanups entirely [8, "why is
+  oqts-shared ending up in approve"].
 - [ ] **4. Cleanups file, not archive.** The agent files threads into their keys (`bh-2027`, the
   course, the project), learning from `cleanup_feedback`; each run reports its acceptance rate.
 - [ ] **5. Lag, with budgets.** kairos redraws only on change (kosmos P0 leftover); key-to-paint
@@ -109,7 +111,8 @@ top. Then adaptation he can see.
   as a chain of who replied to whom (its own spec), replies to the right message, people and
   attachments [8, 8b].
 - [ ] **20. kairos:** the key diet, fewer views, moves and edits that feel instant.
-- [ ] **21. The Learning screen (L6), designed with Review:** goals, pace, the record, the queue.
+- [ ] **21. The Learning screen, grown around Review:** it has been live since 16 Nov (goals and
+  each curriculum, `crates/locus-tui/src/ui/learning.rs`); add pace, the record and the queue.
 - [ ] **22. Add, edit and delete things himself:** forms for projects, applications, goals and
   facts, with matching small tools for Claude [9].
 - [ ] **23. The rest:** one pithy name per project used everywhere [2]; a neutral mark for the
@@ -122,6 +125,6 @@ top. Then adaptation he can see.
 - [ ] **25. A weekly "what locus learned" note:** new facts, profile changes, questions answered,
   cards made, suggestion acceptance rates.
 - [ ] **26. Leftovers:** L7 (code practice), L8 (QUAST), L9 (report); bug-hunt leftovers;
-  keep `CLAUDE.md` and `state.md` current (refreshed 3 Dec); rotate the public passphrase and the old master tokens; the
-  Oxford list-mail rule; accept the three locus snapshot tests failing since the kosmos registry
-  entry (`e772b9c`).
+  keep `CLAUDE.md` and `state.md` current (refreshed 3 Dec); rotate the public
+  passphrase and the old master tokens; the Oxford list-mail rule. (The snapshots broken by the
+  kosmos registry entry were accepted 3 Dec: `scripts/ci.sh` is green.)

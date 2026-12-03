@@ -34,7 +34,10 @@ agreed route from "working" to "genius": trust first (actions that never vanish)
 split, one loop that answers and resurfaces everything he writes or asks (Review), the UI
 redesign, then visible adaptation. A session starting work in this repo begins there: find the
 first unticked step, check its spec (T, A or U, in `docs/specs/`) is approved, and if not, write it for his approval
-first. It supersedes the older "next" lists below and in `state.md`.
+first. "Start the next plan" means: write spec T (`docs/specs/t-trust.md`, from
+`docs/templates/spec.md`) and stop for his approval; a spec is approved when its State line says
+so (`**State:** approved <date>`). The plan supersedes every older "next" list (spec L's order,
+the usability backlog's).
 
 **Where it stands (3 Dec 2026).** Done: Slice 0, Home live, H1 (the index and its tools), H2
 (what is true now: the facts ledger, records, briefs), C (the cleanup), P (the Canvas pull). L
@@ -56,6 +59,7 @@ says where the repo stands in about 20 lines (template
 | keryx | `keryx/` (own [`CLAUDE.md`](keryx/CLAUDE.md)) | Mail, four accounts; Claude can draft, only Alec sends |
 | locus-tui | `crates/locus-tui/` | The locus window, in ratatui |
 | model runner | `locus/agent/claude.py` | Every model call in the codebase |
+| kosmos (separate repo) | `~/local-projects/kosmos` (own `CLAUDE.md`) | His desktop: the bar, workspaces, window arranging, the rice (theme) and a home dial that reads kairos. Touches locus through `crates/locus-theme` (follows the rice), kairos's JSON, and the plan's phase 2 (which screen shows what). Desktop work happens there, not here |
 
 **heuris** (`locus/heuris/`, ADR-011). It indexes items from mail, the calendar, chats, repos
 and files (`locus/heuris/sources/`) into `heuris.db`: items, chunks, FTS and vectors, with kind,
@@ -97,7 +101,7 @@ so the library is filtered and ranked in the same index; the syllabi are items a
 
 **locus-tui** (`crates/locus-tui/`, contract in `crates/locus-contract/`, theme in
 `crates/locus-theme/`). Screens: Home, Approve, Tasks, Work, Projects, Chat, System and Budget
-(live from `locus home-system`), and Learning (a stub, "not live yet"). The tmux session `locus`
+(live from `locus home-system`), and Learning (live since 16 Nov: goals and each curriculum from `locus learn export`; no Review yet). The tmux session `locus`
 has four windows on Alt-1..4: 1 home, 2 calendar (kairos), 3 mail (keryx), 4 fix
 (`crates/locus-tui/tmux/locus.tmux`, `crates/locus-tui/tmux/locus-session.sh`). A project is its
 own tmux session, reached by Enter on its row in Home.

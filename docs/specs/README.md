@@ -7,7 +7,7 @@ written here, named `t-trust.md`, `a-alive.md`, `u-ui.md`.
 | Spec | What | State |
 |---|---|---|
 | T, A, U | The plan's three specs: trust (phase 1); alive (phases 3, 5); UI with kosmos (phases 2, 4) | **to be written: T first** |
-| [l-learning](l-learning.md) | Learning | L1 to L3, L10, L11 built; the rest folded into the plan |
+| [l-learning](l-learning.md) | Learning | L1 to L3, L10, L11 built, L6 partly (the screen shows goals and curricula); the rest folded into the plan |
 | [canvas-pull](canvas-pull.md) | Canvas files, deadlines, syllabi | done 15 Nov |
 | [c-cleanup](c-cleanup.md) | Removing the old engine | done 15 Nov (C5 parked) |
 | [h2-what-is-true-now](h2-what-is-true-now.md) | Facts ledger, records, briefs | done 13 Nov |

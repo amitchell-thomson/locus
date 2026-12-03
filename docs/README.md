@@ -8,7 +8,7 @@ How locus is planned, specified and decided. Read the plan first.
 | [`specs/`](specs/) | One spec per slice, approved before it is built, with its report. [Index and states](specs/README.md) | Before building or changing a slice |
 | [`design/`](design/) | The founding design: `plan.tex` (v4, rules R1 to R11), `info.tex`, `heuris.tex`; Slice 1's screen mock-ups. [More](design/README.md) | For the why behind an invariant or a rule |
 | [`decisions/`](decisions/) | The decision log, ADR-001 to ADR-013. [Index](decisions/README.md) | Before reversing anything, and to record a new decision |
-| [`templates/`](templates/) | `state.md`, the template every repo's `state.md` follows | Writing a repo's first `state.md` |
+| [`templates/`](templates/) | `spec.md` (every new spec starts from it; it says what "approved" looks like) and `state.md` (every repo's `state.md`) | Writing a spec, or a repo's first `state.md` |
 | [`archive/`](archive/) | The old engine's plans (June to August 2026), history only. [Index](archive/README.md) | For an old measurement, or before rebuilding something the old engine had |
 
 ## How the build is run (ADR-002)

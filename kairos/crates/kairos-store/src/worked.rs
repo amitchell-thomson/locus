@@ -334,10 +334,108 @@ pub fn daily(spans: &[WorkedSpan], tz: chrono_tz::Tz) -> BTreeMap<(String, chron
     out.into_iter().map(|(k, secs)| (k, (secs + 30) / 60)).collect()
 }
 
+/// A focus-log minute with no input for longer than this is away from the keyboard (spec T, T6:
+/// "5 minutes, a guess"; the log records `idle` so `worked_scan` prints the distribution and the
+/// number is picked from it).
+pub const IDLE_MAX_S: i64 = 300;
+
+/// What kosmos's taxisd saw in front, once a minute (`focus.jsonl` in locus's state directory on
+/// the laptop). Titles never leave this machine: only the item a minute was for does.
+#[derive(Debug, Clone, Deserialize)]
+pub struct FocusLine {
+    pub ts: DateTime<Utc>,
+    #[serde(default)]
+    pub app: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub workspace: String,
+    #[serde(default)]
+    pub idle: i64,
+}
+
+/// `$LOCUS_STATE_DIR` or the XDG state dir, as locus_contract says: `focus.jsonl`.
+pub fn focus_path() -> Option<PathBuf> {
+    locus_contract::link::state_dir().map(|d| d.join("focus.jsonl"))
+}
+
+/// The registry entry a window title names: a word of the title that is an entry's folder, one
+/// of its tmux sessions, or an old id (or its id, where the id is also one of those). Bare ids
+/// alone are not matched: `learning` or `cv` in a web page's title is not that item.
+pub fn item_for_title(title: &str, reg: &Registry) -> Option<String> {
+    let t = title.to_lowercase();
+    let words: Vec<&str> = t
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .filter(|w| w.len() >= 3)
+        .collect();
+    let names = |p: &locus_contract::Project| -> Vec<String> {
+        let mut v: Vec<String> = p
+            .sessions
+            .iter()
+            .chain(p.aliases.iter())
+            .map(|s| s.to_lowercase())
+            .collect();
+        v.extend(p.folder.iter().map(|f| f.to_lowercase()));
+        v
+    };
+    let hit = |p: &&locus_contract::Project| {
+        let n = names(p);
+        words.iter().any(|w| n.iter().any(|x| x == w))
+    };
+    reg.projects
+        .iter()
+        .filter(|p| p.kind == ProjectKind::Repo)
+        .find(hit)
+        .or_else(|| reg.projects.iter().find(hit))
+        .map(|p| p.id.clone())
+}
+
+/// Focus minutes as spans per item: each counted minute is the minute up to its sample, runs of
+/// the same item with no gap (samples are a minute apart, give or take the timer's leeway) are
+/// one span, so an idle minute in the middle is not bridged. Idle minutes and minutes whose title
+/// names no item count for nothing.
+pub fn focus_spans(lines: &[FocusLine], reg: &Registry, since: DateTime<Utc>) -> Vec<WorkedSpan> {
+    let mut out: Vec<WorkedSpan> = Vec::new();
+    for l in lines.iter().filter(|l| l.ts >= since && l.idle <= IDLE_MAX_S) {
+        let Some(item) = item_for_title(&l.title, reg) else {
+            continue;
+        };
+        let start = l.ts - Duration::minutes(1);
+        match out.last_mut() {
+            Some(s) if s.project == item && start - s.end <= Duration::seconds(30) => s.end = l.ts,
+            _ => out.push(WorkedSpan {
+                project: item,
+                start,
+                end: l.ts,
+                activity: Vec::new(),
+            }),
+        }
+    }
+    out
+}
+
+/// The focus log read from disk; lines that do not parse are skipped.
+pub fn read_focus(path: &Path) -> Vec<FocusLine> {
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect()
+}
+
 /// Measure this machine's sessions and send them to kairosd (the Mac's `kairos sync`).
 pub fn push(cfg: &kairos_core::config::Config, machine: &str, now: DateTime<Utc>) -> Option<usize> {
     let (shared, _) = crate::taxonomy::get(cfg)?;
-    let spans = scan(&claude_root(), &cfg.cache_dir().join(STATE_FILE), &shared.registry, now);
+    let mut spans = scan(&claude_root(), &cfg.cache_dir().join(STATE_FILE), &shared.registry, now);
+    // What was in front (kosmos's focus log, T6), after the sessions: kairosd counts a minute once.
+    if let Some(p) = focus_path() {
+        spans.extend(focus_spans(
+            &read_focus(&p),
+            &shared.registry,
+            now - Duration::days(KEEP_DAYS),
+        ));
+    }
+    let spans = exclusive(merge(spans));
     let req = kairos_core::api::WorkedReq {
         machine: machine.into(),
         from: now - Duration::days(KEEP_DAYS),
@@ -498,5 +596,45 @@ mod tests {
         let day = |x: &str| d.get(&("locus".to_string(), x.parse().unwrap())).copied();
         assert_eq!(day("2026-11-20"), Some(60));
         assert_eq!(day("2026-11-21"), Some(90));
+    }
+
+    #[test]
+    fn focus_minutes_go_to_the_item_their_title_names_and_idle_ones_to_nothing() {
+        let r = reg();
+        let l = |ts: &str, title: &str, idle: i64| FocusLine {
+            ts: format!("2026-11-20T{ts}:00Z").parse().unwrap(),
+            app: "Ghostty".into(),
+            title: title.into(),
+            workspace: "2".into(),
+            idle,
+        };
+        assert_eq!(
+            item_for_title("b15-control-systems — sheet 3.pdf", &r).as_deref(),
+            Some("b15")
+        );
+        assert_eq!(item_for_title("gr-ai-ml", &r).as_deref(), Some("out-of-bits"));
+        assert_eq!(
+            item_for_title("Machine learning - Wikipedia", &r),
+            None,
+            "a bare word is not an item"
+        );
+        let v = focus_spans(
+            &[
+                l("10:01", "b15-control-systems", 3),
+                l("10:02", "b15-control-systems", 40),
+                l("10:03", "b15-control-systems", 900),
+                l("10:04", "b15-control-systems", 1),
+                l("10:05", "Safari", 0),
+            ],
+            &r,
+            "2026-11-20T00:00:00Z".parse().unwrap(),
+        );
+        assert_eq!(v.len(), 2, "{v:?}");
+        assert!(v.iter().all(|s| s.project == "b15"));
+        let total: i64 = v.iter().map(|s| (s.end - s.start).num_minutes()).sum();
+        assert_eq!(
+            total, 3,
+            "10:00 to 10:02 and 10:03 to 10:04: the idle minute is not counted"
+        );
     }
 }

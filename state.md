@@ -23,6 +23,12 @@
   scrubbing, mail envelopes, ledger duplicates, Approve acting on the wrong item, kairos and
   keryx approval bypasses, Claude's own MCP-only tokens).
 
+- **Spec T built (3 Dec):** actions held on screen until the source shows them, refusals with
+  reasons, one action log (`locus actions`, `--problems`, `--lag`, `--cleanups`); cleanups file
+  for registry items; kairos off its screen thread with key-to-frame budgets in CI; time joined
+  across renames (`aliases`), courses counted, check-ins and kosmos's focus log added, no minute
+  twice. Not yet deployed.
+
 ## Decided
 - 2026-12-03: the next plan (ADR-013, `docs/plan/next-plan.md`); docs tidied (old engine's plans in `docs/archive/`).
 - 2026-11-18: one locus MCP for everything; Out of Bits is `out-of-bits`, grown from the G-Research AI/ML track.
@@ -32,9 +38,11 @@
 - 2026-11-13: order C, P, L; the Project window goes.
 
 ## Next
-- **The plan: `docs/plan/next-plan.md` (3 Dec, agreed).** Five phases, 26 steps, through specs T
-  (trust), A (alive: moments from every source, margin questions answered, Review) and U (UI with
-  kosmos). First: write spec T. It replaces the old order here and the backlog's.
+- **Deploy spec T** (`deploy/deploy.sh`; reinstall keryxd, kairos and keryx on the Mac; restart
+  taxisd), then its checks: a day of `locus actions --problems`, three cleanup runs, a week of
+  time read against his memory.
+- **The plan: `docs/plan/next-plan.md` (3 Dec, agreed).** Phase 1 (spec T) built; next is phase 2,
+  spec U (the kosmos/locus split, design rounds with him), then A.
 - Learning L10 (the record) and L11 (the nightly pass) built 22 to 25 Nov; L12 Review folds into
   plan step 13.
 

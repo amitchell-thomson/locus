@@ -51,23 +51,27 @@ top. Then adaptation he can see.
 
 ## Phase 1: every action trustworthy (spec T)
 
-- [ ] **1. Find the disappear-and-reappear cause once, for every app.** A hypothesis only, NOT a
+- [x] **1. Find the disappear-and-reappear cause once, for every app.** A hypothesis only, NOT a
   diagnosis: the window shows the change, then a poll brings back the old state before the write
   lands. Measure before fixing. Log every archive, file, mark-for and block move: what was sent, what the daemon
   answered, when the screen changed.
-- [ ] **2. One fix in keryx, kairos and Approve.** A change is held on screen as pending until the
+- [x] **2. One fix in keryx, kairos and Approve.** A change is held on screen as pending until the
   daemon confirms it; a refusal says why and keeps the item visible. Nothing silently vanishes.
-- [ ] **3. The known bugs:** kairos selection jumps and moves the wrong item [5]; more time on a
+- [x] **3. The known bugs:** kairos selection jumps and moves the wrong item [5]; more time on a
   task planned nothing [6c]; keryx `f`/`m` drops the choice [8, "drops my assignment"]; Approve's
   "locus said no" and the vanished item [7b]; OQTS shared out of cleanups entirely [8, "why is
   oqts-shared ending up in approve"].
-- [ ] **4. Cleanups file, not archive.** The agent files threads into their keys (`bh-2027`, the
+- [x] **4. Cleanups file, not archive.** The agent files threads into their keys (`bh-2027`, the
   course, the project), learning from `cleanup_feedback`; each run reports its acceptance rate.
-- [ ] **5. Lag, with budgets.** kairos redraws only on change (kosmos P0 leftover); key-to-paint
+- [x] **5. Lag, with budgets.** kairos redraws only on change (kosmos P0 leftover); key-to-paint
   measured per app, budgets in `scripts/ci.sh` [6d].
-- [ ] **6. Time tracking he can believe [6].** First why the plot is wrong; then time from what
+- [x] **6. Time tracking he can believe [6].** First why the plot is wrong; then time from what
   is actually focused (kosmos knows the window and workspace) plus kairos check-ins: one view for
   tasks, sheets, lectures, projects and learning.
+
+Steps 1 to 6 built 3 Dec 2026 (spec T: 7eb3bcf, 3945028, a70506d, 5235711; kosmos 657e381).
+Their checks wait on real use: a day of `locus actions`, three cleanup runs, a week of time.
+Still open from step 3: a shortfall shown on the task itself.
 
 ## Phase 2: settle the shape, with kosmos (spec U, design rounds with him)
 

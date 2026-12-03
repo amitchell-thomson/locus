@@ -348,5 +348,34 @@ says whether it is right. That last check is his, not a test.
   sessions join it in kairosd), no day over 5.7 h. Not done: the Projects screen still reads
   kairosd's own project time (already merged as spans), and the kosmos focus log (built in
   kosmos, below).
+- 2026-12-03, T6 (the kosmos half). taxisd samples once a minute (app, scrubbed title,
+  workspace, seconds since input) into `focus.jsonl` in locus's state dir, on the laptop only
+  (kosmos 657e381; TaxisCore `Focus` decides the line, tested). `kairos sync` maps each minute to
+  the item whose folder, tmux session or old id its title names (a bare id is not enough:
+  "learning" in a web page is not the item), drops minutes idle past `IDLE_MAX_S` (300 s, still
+  the guess: `worked_scan` prints the idle distribution to pick it from once a week is logged),
+  and sends kairosd only item spans. It starts logging when taxisd next restarts.
 
 ## Report
+
+**Built 3 Dec 2026, checks waiting on use** (7eb3bcf, 3945028, a70506d, 5235711, and the focus
+log). Not closed until the checks below pass.
+
+- **T1 and T2:** one action log (`locus actions`); keryx, kairos and Approve hold a change on
+  screen until the source shows it, say "not confirmed" after a minute, and bring a refusal back
+  with its reason. The vanish-and-return had three causes, one per app (keryx's IMAP answer before
+  Mail moved, kairos's poll during a held move, Approve's stale filter), all fixed with tests that
+  fail on the old code. *Check waiting:* a day of real use, then `locus actions --problems`.
+- **T3:** the selection follows its item or says it is gone; a held move moves only its item;
+  the for-picker keeps its threads; added time is placed; OQTS shared gets no cleanups.
+  *Still open:* a shortfall shown on the task itself.
+- **T4:** cleanups file for a registry item, feedback grouped by sender, each run's acceptance
+  printed. Baseline 92% accepted, 24% filed, nothing decided since 24 Nov. *Check waiting:* the
+  next three runs.
+- **T5:** kairos writes and fetches off the screen's thread and draws only on change; key to
+  paint logged everywhere; budgets in CI (p95 2.1 ms kairos, 8.8 ms keryx). *Check waiting:*
+  `locus actions --lag` on real use; kairos's form and check-in writes are still on the screen's
+  thread.
+- **T6:** aliases, courses counted, majority charging, check-ins, one minute once, midnight
+  split, the focus log. *Check waiting:* his reading of one real week. Needs the deploy and a
+  taxisd restart first.

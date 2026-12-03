@@ -13,7 +13,30 @@ fn main() {
         .registry;
     let now = Utc::now();
     let spans = kairos_store::worked::scan(&kairos_store::worked::claude_root(), &state, &reg, now);
-    let spans = kairos_store::worked::exclusive(spans);
+    let mut spans = spans;
+    if let Some(p) = kairos_store::worked::focus_path() {
+        let lines = kairos_store::worked::read_focus(&p);
+        let mut idle: Vec<i64> = lines.iter().map(|l| l.idle).collect();
+        idle.sort_unstable();
+        if !idle.is_empty() {
+            let q = |f: f64| idle[((idle.len() - 1) as f64 * f) as usize];
+            println!(
+                "focus log: {} minutes; idle seconds p50 {} p75 {} p90 {} p95 {} (counted up to {})",
+                idle.len(),
+                q(0.5),
+                q(0.75),
+                q(0.9),
+                q(0.95),
+                kairos_store::worked::IDLE_MAX_S
+            );
+        }
+        spans.extend(kairos_store::worked::focus_spans(
+            &lines,
+            &reg,
+            now - Duration::days(days),
+        ));
+    }
+    let spans = kairos_store::worked::exclusive(kairos_store::worked::merge(spans));
     let from = (now - Duration::days(days)).date_naive();
     let d = kairos_store::worked::daily(&spans, chrono_tz::Europe::London);
     let mut per_item = std::collections::BTreeMap::<String, i64>::new();

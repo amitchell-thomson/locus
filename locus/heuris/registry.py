@@ -15,7 +15,19 @@ def entries(path: Path = PATH) -> dict[str, dict]:
     return {p["id"]: p for p in data.get("projects", [])}
 
 
+def canonical(thing: str | None) -> str | None:
+    """The id a stored or asked-for id means now: itself, or the entry it is an alias of
+    (spec T, D7: ``gr-ai-ml`` is out-of-bits since the rename, so its history is not split)."""
+    if not thing or thing in entries():
+        return thing
+    for i, p in entries().items():
+        if thing in p.get("aliases", []):
+            return i
+    return thing
+
+
 def area_of(thing: str | None) -> str | None:
+    thing = canonical(thing)
     return entries().get(thing, {}).get("area") if thing else None
 
 

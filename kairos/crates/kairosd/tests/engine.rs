@@ -3377,3 +3377,43 @@ fn unpinning_a_block_starting_soon_or_one_alec_placed_is_low_risk_and_the_plan_f
     assert_eq!(cs.status, Status::Applied, "{:?}", cs.reasons);
     assert_eq!(cs.risk, Risk::Low, "{}", cs.summary);
 }
+
+#[test]
+fn worked_time_is_joined_under_an_old_id_and_counted_once() {
+    // Spec T, T6 and D7: spans stored as gr-ai-ml are out-of-bits's, and two sessions at once
+    // count once.
+    let env = Env::new(true);
+    let mut e = env.engine();
+    let t = |s: &str| {
+        format!("2026-11-10T{s}:00Z")
+            .parse::<chrono::DateTime<chrono::Utc>>()
+            .unwrap()
+    };
+    let span = |p: &str, a: &str, b: &str| kairos_core::api::WorkedSpan {
+        project: p.into(),
+        start: t(a),
+        end: t(b),
+        activity: Vec::new(),
+    };
+    e.set_worked(&kairos_core::api::WorkedReq {
+        machine: "mac".into(),
+        from: t("00:00"),
+        to: t("23:00"),
+        spans: vec![
+            span("gr-ai-ml", "09:00", "10:00"),
+            span("out-of-bits", "10:00", "11:00"),
+            span("locus", "10:30", "12:00"),
+        ],
+    })
+    .unwrap();
+    let v = e.worked(t("00:00"), t("23:00")).unwrap();
+    assert!(v.iter().all(|s| s.project != "gr-ai-ml"), "{v:?}");
+    let oob: i64 = v
+        .iter()
+        .filter(|s| s.project == "out-of-bits")
+        .map(|s| (s.end - s.start).num_minutes())
+        .sum();
+    assert_eq!(oob, 120);
+    let total: i64 = v.iter().map(|s| (s.end - s.start).num_minutes()).sum();
+    assert_eq!(total, 180, "09:00 to 12:00 once");
+}

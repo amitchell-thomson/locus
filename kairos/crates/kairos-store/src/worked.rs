@@ -5,8 +5,11 @@
 //! time and the working directory.
 //!
 //! A span opens at a prompt you typed and runs while the session stays active, closing after a
-//! quiet gap; subagents' own lines are not you working. The project is the registry repo the
-//! working directory belongs to. Reading is incremental: each file is read on from where the last
+//! quiet gap; subagents' own lines are not you working. The item is the registry entry the
+//! working directory belongs to, of any kind (spec T, T6: course folders count; only repos did,
+//! so 16 sessions in `~/files/Studies/b*` counted for nothing), and a span is charged to the
+//! item most of its lines were in (a session that starts in `~` and works in a repo is that
+//! repo's; it used to go by the first folder only). Reading is incremental: each file is read on from where the last
 //! scan stopped (state in the cache directory), so a scan every minute costs only what is new.
 
 use chrono::{DateTime, Duration, Utc};
@@ -23,7 +26,8 @@ pub const GAP_MIN: i64 = 10;
 pub const MIN_SPAN_MIN: i64 = 5;
 /// The scan's state in the cache directory (v2: spans carry their activity; v3: each file keeps
 /// its working directory, so a session from before its project was registered is read again).
-pub const STATE_FILE: &str = "worked-scan-v3.json";
+/// v4 (T6): spans charged by majority, courses counted; every transcript is read again.
+pub const STATE_FILE: &str = "worked-scan-v4.json";
 /// Spans older than this are forgotten. 56 (eight weeks, H1 fix 6, 10 Nov): Home's area chart
 /// covers eight weeks and had nothing past thirty days to draw; it was sample data until then.
 pub const KEEP_DAYS: i64 = 56;
@@ -39,24 +43,43 @@ struct FileState {
     /// Lines per ten minutes of the open span.
     #[serde(default)]
     activity: Vec<u16>,
+    /// Lines of the open span per item their folder named (T6: the span goes to the most).
+    #[serde(default)]
+    votes: BTreeMap<String, u32>,
     spans: Vec<WorkedSpan>,
 }
 
-/// The registry repo a working directory belongs to: the deepest path segment that names one
-/// (its id, its name, its folder, one of its tmux sessions, or one of its components'
-/// repositories).
+impl FileState {
+    /// The item most of the open span's lines were in; ties go to the first named.
+    fn charged(&self) -> Option<String> {
+        let best = self.votes.values().copied().max()?;
+        self.votes.iter().find(|(_, n)| **n == best).map(|(p, _)| p.clone())
+    }
+}
+
+/// The registry entry a working directory belongs to: the deepest path segment that names one
+/// (its id or an old one, its name, its folder, one of its tmux sessions, or one of its
+/// components' repositories). Any kind counts (T6: a course's folder is its course); where a
+/// repo and a course share a folder (3YP and B3) the repo, where the work is done, wins.
 pub fn project_for_cwd(cwd: &str, reg: &Registry) -> Option<String> {
     for seg in cwd.rsplit('/').filter(|s| !s.is_empty()) {
         let seg = seg.to_lowercase();
-        let hit = reg.projects.iter().filter(|p| p.kind == ProjectKind::Repo).find(|p| {
+        let names = |p: &&locus_contract::Project| {
             p.id.to_lowercase() == seg
+                || p.aliases.iter().any(|a| a.to_lowercase() == seg)
                 || p.name.to_lowercase() == seg
                 || p.folder.as_deref().is_some_and(|f| f.to_lowercase() == seg)
                 || p.sessions.iter().any(|s| s.to_lowercase() == seg)
                 || p.components
                     .iter()
                     .any(|c| c.repo.rsplit('/').next().is_some_and(|r| r.to_lowercase() == seg))
-        });
+        };
+        let hit = reg
+            .projects
+            .iter()
+            .filter(|p| p.kind == ProjectKind::Repo)
+            .find(names)
+            .or_else(|| reg.projects.iter().find(names));
         if let Some(p) = hit {
             return Some(p.id.clone());
         }
@@ -66,7 +89,9 @@ pub fn project_for_cwd(cwd: &str, reg: &Registry) -> Option<String> {
 
 fn close(st: &mut FileState) {
     let activity = std::mem::take(&mut st.activity);
-    if let (Some((s, e)), Some(p)) = (st.open.take(), st.project.clone()) {
+    let charged = st.charged();
+    st.votes.clear();
+    if let (Some((s, e)), Some(p)) = (st.open.take(), charged) {
         st.spans.push(WorkedSpan {
             project: p,
             start: s,
@@ -76,8 +101,11 @@ fn close(st: &mut FileState) {
     }
 }
 
-/// Count a line at `ts` in the open span's activity.
+/// Count a line at `ts` in the open span's activity, and as a vote for the item its folder is.
 fn count(st: &mut FileState, ts: DateTime<Utc>) {
+    if let Some(p) = st.project.clone() {
+        *st.votes.entry(p).or_insert(0) += 1;
+    }
     if let Some((s, _)) = st.open {
         let slot = ((ts - s).num_minutes().max(0) / 10) as usize;
         if st.activity.len() <= slot {
@@ -112,8 +140,9 @@ fn read_file(path: &Path, st: &mut FileState, reg: &Registry) -> std::io::Result
         let Some(ts) = v["timestamp"].as_str().and_then(|t| t.parse::<DateTime<Utc>>().ok()) else {
             continue;
         };
-        if st.project.is_none()
-            && let Some(cwd) = v["cwd"].as_str()
+        // Each line says where the session is now; a `cd` moves its votes.
+        if let Some(cwd) = v["cwd"].as_str()
+            && st.cwd.as_deref() != Some(cwd)
         {
             st.cwd = Some(cwd.to_string());
             st.project = project_for_cwd(cwd, reg);
@@ -189,7 +218,7 @@ pub fn scan(root: &Path, state_path: &Path, reg: &Registry, now: DateTime<Utc>) 
         }
         st.spans.retain(|s| s.end >= keep);
         all.extend(st.spans.iter().cloned());
-        if let (Some((s, e)), Some(p)) = (st.open, st.project.clone()) {
+        if let (Some((s, e)), Some(p)) = (st.open, st.charged()) {
             all.push(WorkedSpan {
                 project: p,
                 start: s,
@@ -231,6 +260,78 @@ pub fn merge(mut v: Vec<WorkedSpan>) -> Vec<WorkedSpan> {
     }
     out.sort_by_key(|s| s.start);
     out
+}
+
+/// No minute counted twice (spec T, T6): two sessions at once, or a session and a checked
+/// block, made a day add up to more than the clock. Spans earlier in `v` own their minutes
+/// (the caller puts measured sessions before check-ins); a later span keeps only the minutes
+/// nobody owns yet, as one span per uncovered piece, its activity cut to match.
+pub fn exclusive(v: Vec<WorkedSpan>) -> Vec<WorkedSpan> {
+    let mut taken: Vec<(DateTime<Utc>, DateTime<Utc>)> = Vec::new();
+    let mut out = Vec::new();
+    for s in v {
+        let mut pieces = vec![(s.start, s.end)];
+        for &(a, b) in &taken {
+            pieces = pieces
+                .into_iter()
+                .flat_map(|(x, y)| {
+                    if b <= x || a >= y {
+                        vec![(x, y)]
+                    } else {
+                        let mut left = Vec::new();
+                        if x < a {
+                            left.push((x, a));
+                        }
+                        if b < y {
+                            left.push((b, y));
+                        }
+                        left
+                    }
+                })
+                .collect();
+        }
+        for (x, y) in pieces {
+            if y <= x {
+                continue;
+            }
+            let from = ((x - s.start).num_minutes() / 10) as usize;
+            let to = ((y - s.start).num_minutes() + 9) as usize / 10;
+            let activity = s
+                .activity
+                .get(from..to.min(s.activity.len()))
+                .map(<[u16]>::to_vec)
+                .unwrap_or_default();
+            taken.push((x, y));
+            out.push(WorkedSpan {
+                project: s.project.clone(),
+                start: x,
+                end: y,
+                activity,
+            });
+        }
+    }
+    out.sort_by_key(|s| s.start);
+    out
+}
+
+/// Minutes per item per day, each span split at local midnight (T6: a span crossing midnight
+/// was put whole on its start day). The one view behind Home's plot.
+pub fn daily(spans: &[WorkedSpan], tz: chrono_tz::Tz) -> BTreeMap<(String, chrono::NaiveDate), i64> {
+    let mut out = BTreeMap::new();
+    for s in spans {
+        let mut t = s.start;
+        while t < s.end {
+            let local = t.with_timezone(&tz);
+            let next_day = local.date_naive().succ_opt().and_then(|d| d.and_hms_opt(0, 0, 0));
+            let midnight = next_day
+                .map(|d| kairos_core::time::resolve_local(d, tz))
+                .unwrap_or(s.end);
+            let end = midnight.min(s.end).max(t + Duration::seconds(1));
+            *out.entry((s.project.clone(), local.date_naive())).or_insert(0) += (end - t).num_seconds();
+            t = end;
+        }
+    }
+    out.into_iter().map(|(k, secs)| (k, (secs + 30) / 60)).collect()
 }
 
 /// Measure this machine's sessions and send them to kairosd (the Mac's `kairos sync`).
@@ -327,5 +428,75 @@ mod tests {
         std::fs::write(&f, &more).unwrap();
         let v = scan(&dir.path().join("projects"), &state, &reg(), now);
         assert_eq!(v.len(), 2);
+    }
+
+    #[test]
+    fn course_folders_and_old_ids_count() {
+        // Spec T, T6 and D7: a course's folder is its course; gr-ai-ml is out-of-bits.
+        let r = reg();
+        let p = |c: &str| project_for_cwd(c, &r);
+        assert_eq!(p("/Users/a/files/Studies/b15-control-systems").as_deref(), Some("b15"));
+        assert_eq!(p("/Users/a/files/Studies/b1").as_deref(), Some("b1"));
+        assert_eq!(p("/Users/a/local-projects/gr-ai-ml").as_deref(), Some("out-of-bits"));
+        assert_eq!(r.canonical("gr-ai-ml"), "out-of-bits");
+    }
+
+    #[test]
+    fn a_session_is_charged_to_the_folder_it_was_mostly_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let proj = dir.path().join("projects/-x-home");
+        std::fs::create_dir_all(&proj).unwrap();
+        let (home, b15) = ("/Users/a", "/Users/a/files/Studies/b15-control-systems");
+        let mut t = String::new();
+        t += &line("2026-10-24T09:00:00Z", "user", true, home);
+        t += &line("2026-10-24T09:01:00Z", "assistant", false, home);
+        for m in 2..9 {
+            t += &line(&format!("2026-10-24T09:0{m}:00Z"), "assistant", false, b15);
+        }
+        std::fs::write(proj.join("s.jsonl"), &t).unwrap();
+        let now: DateTime<Utc> = "2026-10-24T12:00:00Z".parse().unwrap();
+        let v = scan(&dir.path().join("projects"), &dir.path().join("st.json"), &reg(), now);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].project, "b15", "started in ~, worked in b15");
+    }
+
+    fn span(p: &str, a: &str, b: &str) -> WorkedSpan {
+        WorkedSpan {
+            project: p.into(),
+            start: format!("2026-11-20T{a}:00Z").parse().unwrap(),
+            end: format!("2026-11-20T{b}:00Z").parse().unwrap(),
+            activity: vec![1; 12],
+        }
+    }
+
+    #[test]
+    fn no_minute_counts_twice() {
+        // Two sessions at once, and a checked block under a session.
+        let v = exclusive(vec![
+            span("locus", "09:00", "11:00"),
+            span("b15", "10:00", "12:00"),
+            span("b1", "09:30", "10:30"),
+        ]);
+        let total: i64 = v.iter().map(|s| (s.end - s.start).num_minutes()).sum();
+        assert_eq!(total, 180, "09:00 to 12:00 once: {v:?}");
+        let b15: Vec<_> = v.iter().filter(|s| s.project == "b15").collect();
+        assert_eq!(b15.len(), 1);
+        assert_eq!(b15[0].start.format("%H:%M").to_string(), "11:00");
+        assert!(v.iter().all(|s| s.project != "b1"), "wholly covered");
+    }
+
+    #[test]
+    fn a_span_across_midnight_is_split_between_its_days() {
+        let s = WorkedSpan {
+            project: "locus".into(),
+            // 23:00 to 01:30 London (GMT in November).
+            start: "2026-11-20T23:00:00Z".parse().unwrap(),
+            end: "2026-11-21T01:30:00Z".parse().unwrap(),
+            activity: vec![],
+        };
+        let d = daily(&[s], chrono_tz::Europe::London);
+        let day = |x: &str| d.get(&("locus".to_string(), x.parse().unwrap())).copied();
+        assert_eq!(day("2026-11-20"), Some(60));
+        assert_eq!(day("2026-11-21"), Some(90));
     }
 }

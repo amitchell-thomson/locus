@@ -336,5 +336,17 @@ says whether it is right. That last check is his, not a test.
   writes (forms, `u`, check-ins) still run after the frame on the screen's thread, and keryx's
   long-thread delay was not reproduced on the synthetic mirror; `--lag` on real use will say
   whether either matters.
+- 2026-12-03, T6 (the locus half). The registry takes `aliases` (out-of-bits has `gr-ai-ml`),
+  read by kairosd's worked time, Home's plot, `Registry::get` (so keryx's links), and heuris's
+  `search`, `timeline` and `context`. Sessions count for any registry kind (course folders
+  count), each line votes for its folder's item and a span goes to the majority (scan state v4,
+  so everything is read again). kairosd adds checked blocks of a task for an item, and
+  `worked::exclusive` counts every minute once (measured sessions first); `worked::daily` splits
+  at midnight and is the one per-item, per-day view behind Home's plot. On this Mac's transcripts
+  (`cargo run -p kairos-store --example worked_scan`), 3 Dec: B1 4.4 h, B2 2.8, B14 2.5, B15
+  3.6, B18 1.8 over eight weeks (all were 0), Out of Bits 5.0 h under one id (the server's
+  sessions join it in kairosd), no day over 5.7 h. Not done: the Projects screen still reads
+  kairosd's own project time (already merged as spans), and the kosmos focus log (built in
+  kosmos, below).
 
 ## Report

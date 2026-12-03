@@ -133,6 +133,11 @@ pub struct Project {
     /// A course's id on Canvas (spec P, P1): what the Canvas pull reads for this course.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canvas: Option<u64>,
+    /// Ids it was known by before a rename (spec T, D7: `gr-ai-ml` for out-of-bits): every
+    /// reader of a stored id (worked time, heuris, keryx's links) takes them as this entry, so
+    /// a rename never splits its history.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
 }
 
 /// A folder name as F1 allows it: lowercase letters and digits, words joined by single hyphens.
@@ -198,8 +203,17 @@ impl Registry {
         self.projects.iter().find(|p| p.sessions.iter().any(|s| s == session))
     }
 
+    /// The entry with this id, or the entry that was once called it (an alias, D7).
     pub fn get(&self, id: &str) -> Option<&Project> {
-        self.projects.iter().find(|p| p.id == id)
+        self.projects
+            .iter()
+            .find(|p| p.id == id)
+            .or_else(|| self.projects.iter().find(|p| p.aliases.iter().any(|a| a == id)))
+    }
+
+    /// The id a stored id means now: itself, or the entry it is an alias of.
+    pub fn canonical<'a>(&'a self, id: &'a str) -> &'a str {
+        self.get(id).map_or(id, |p| p.id.as_str())
     }
 }
 

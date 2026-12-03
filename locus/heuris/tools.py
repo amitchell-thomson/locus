@@ -165,8 +165,10 @@ def _filters(kind, area, thing, since, until, people_ids) -> tuple[str, list]:
         where.append("i.area = ?")
         params.append(area)
     if thing:
-        where.append("i.thing = ?")
-        params.append(thing)
+        # An id and its old ones (D7): an item stored before a rename is still its entry's.
+        ids = [thing, *registry.entries().get(thing, {}).get("aliases", [])]
+        where.append(f"i.thing IN ({','.join('?' * len(ids))})")
+        params.extend(ids)
     if since:
         where.append("i.at_ts >= ?")
         params.append(_day(since))
@@ -348,6 +350,7 @@ def search(conn: sqlite3.Connection, query: str, *, kind: str | None = None, are
            until: str | None = None, limit: int = 12, embed=None) -> str:
     if kind and kind not in KINDS:
         return f"Unknown kind {kind!r}; one of {', '.join(KINDS)}."
+    thing = registry.canonical(thing)
     if thing and thing not in registry.entries():
         return f"Unknown thing {thing!r}. Registry ids include: {', '.join(sorted(registry.entries()))}."
     areas: list[str | None] = [None]
@@ -605,6 +608,7 @@ def timeline(conn: sqlite3.Connection, about: str, *, since: str | None = None, 
              kind: str | None = None, limit: int = 80) -> str:
     """Everything about a registry thing, a firm, or a person, oldest first, one line each."""
     env = Envelope()
+    about = registry.canonical(about) or about
     firm = company(conn, about) if about not in registry.entries() else None
     if about in registry.entries():
         where, params = _filters(kind, None, about, since, until, None)
@@ -738,6 +742,8 @@ def context(conn: sqlite3.Connection, about: str | None = None, *, today: date |
     out = [f"Today is {today.strftime('%A %d %B %Y')}."]
     if about:
         from locus.heuris import briefs
+
+        about = registry.canonical(about) or about
 
         if about.startswith("person:"):
             return facts_block(conn, about)

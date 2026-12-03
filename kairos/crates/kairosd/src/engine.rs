@@ -306,7 +306,8 @@ impl Engine {
     pub fn index(&self, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<cache::Index> {
         let mut idx = cache::build(&self.cfg, None, &self.db.meta_all()?, from, to)?;
         idx.add_due_marks(&self.db.tasks(Some(TaskStatus::Open))?, self.tz());
-        let worked = self.worked_instances(from, to)?;
+        let checked = self.checkin_spans(&idx.instances)?;
+        let worked = self.worked_instances(from, to, checked)?;
         if !worked.is_empty() {
             idx.instances.extend(worked);
             let tz = self.tz();
@@ -334,8 +335,10 @@ impl Engine {
         Ok(req.spans.len())
     }
 
-    /// Every machine's spans overlapping `[from, to)`, merged per project.
+    /// Every machine's spans overlapping `[from, to)`, merged per project, each under the id
+    /// its entry has now (an old id is an alias, D7), and no minute counted twice (T6).
     pub fn worked(&self, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<api::WorkedSpan>> {
+        let reg = kairos_store::taxonomy::local().ok().map(|s| s.registry);
         let mut all = Vec::new();
         for m in ["mac", "server"] {
             if let Some(t) = self.db.kv_get(&format!("worked.{m}"))?
@@ -344,12 +347,55 @@ impl Engine {
                 all.extend(v.into_iter().filter(|s| s.start < to && s.end > from));
             }
         }
-        Ok(kairos_store::worked::merge(all))
+        if let Some(reg) = &reg {
+            for s in &mut all {
+                s.project = reg.canonical(&s.project).to_string();
+            }
+        }
+        Ok(kairos_store::worked::exclusive(kairos_store::worked::merge(all)))
     }
 
-    /// Worked spans as faint, non-blocking instances in their project's area colour.
-    fn worked_instances(&self, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<Instance>> {
-        let spans = self.worked(from, to)?;
+    /// Time he checked in on (T6, D6): a block answered done or partly done counts its actual
+    /// minutes from the block's start, for the registry item its task is for. Blocks outside
+    /// `instances` (the index being built) are not looked for.
+    fn checkin_spans(&self, instances: &[Instance]) -> Result<Vec<api::WorkedSpan>> {
+        let mut out = Vec::new();
+        let tasks = self.db.tasks(None)?;
+        for c in self.db.checkins(false)? {
+            let Some(actual) = c.actual_min.filter(|m| *m > 0) else {
+                continue;
+            };
+            if !matches!(c.outcome, Some(Outcome::Done | Outcome::Partial)) {
+                continue;
+            }
+            let Some(item) = tasks.iter().find(|t| t.id == c.task_id).and_then(|t| t.locus.clone()) else {
+                continue;
+            };
+            let Some(Span::Timed { start, .. }) = instances.iter().find(|i| i.uid == c.block_uid).map(|i| i.span)
+            else {
+                continue;
+            };
+            out.push(api::WorkedSpan {
+                project: item,
+                start,
+                end: start + Duration::minutes(i64::from(actual)),
+                activity: Vec::new(),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Worked spans as faint, non-blocking instances in their project's area colour: measured
+    /// sessions first, then checked blocks where no session already covers the minute.
+    fn worked_instances(
+        &self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+        checked: Vec<api::WorkedSpan>,
+    ) -> Result<Vec<Instance>> {
+        let mut spans = self.worked(from, to)?;
+        spans.extend(checked.into_iter().filter(|s| s.start < to && s.end > from));
+        let spans = kairos_store::worked::exclusive(spans);
         if spans.is_empty() {
             return Ok(Vec::new());
         }

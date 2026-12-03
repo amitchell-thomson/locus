@@ -483,24 +483,38 @@ pub fn apply(fx: &mut Fixtures, cal: &[Instance], area_of: impl Fn(&str) -> Opti
     if !worked.is_empty() {
         let from = today - Duration::days(55);
         let mut series: std::collections::BTreeMap<String, Vec<f32>> = std::collections::BTreeMap::new();
-        for i in &worked {
-            let Span::Timed { start, end } = i.span else { continue };
-            let project = fx
-                .registry
-                .projects
-                .iter()
-                .find(|p| p.name == i.title)
-                .map_or_else(|| i.title.clone(), |p| p.id.clone());
-            let d = at(start).date_naive();
+        // Through kairos's one per-item, per-day view (spec T, T6): split at midnight, an old id
+        // under its entry, no minute twice (kairosd has already made the spans exclusive).
+        let spans: Vec<kairos_core::api::WorkedSpan> = worked
+            .iter()
+            .filter_map(|i| {
+                let Span::Timed { start, end } = i.span else {
+                    return None;
+                };
+                let project = fx
+                    .registry
+                    .projects
+                    .iter()
+                    .find(|p| p.name == i.title)
+                    .map_or_else(|| i.title.clone(), |p| p.id.clone());
+                let project = fx.registry.canonical(&project).to_string();
+                Some(kairos_core::api::WorkedSpan {
+                    project,
+                    start,
+                    end,
+                    activity: Vec::new(),
+                })
+            })
+            .collect();
+        for ((project, d), minutes) in kairos_store::worked::daily(&spans, chrono_tz::Europe::London) {
             if d < from || d > today {
                 continue;
             }
-            let hours = (end - start).num_minutes().max(0) as f32 / 60.0;
             let row = series.entry(project).or_insert_with(|| vec![0.0; 56]);
             if let Ok(k) = usize::try_from((d - from).num_days())
                 && let Some(h) = row.get_mut(k)
             {
-                *h += hours;
+                *h += minutes as f32 / 60.0;
             }
         }
         let mut series: Vec<locus_contract::WorkSeries> = series

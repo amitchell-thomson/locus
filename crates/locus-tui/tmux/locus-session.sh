@@ -69,7 +69,12 @@ ensure() {
                 || tmux new-window -d -a -t "=locus:" -n "$view" "$(window_for "$view")"
             tmux set -w -t "=locus:=$view" @locus-view "$view"
         elif [ -z "$mark" ]; then
-            tmux respawn-window -k -t "=locus:=$view" "$(window_for "$view")"
+            # respawn-PANE, never respawn-window -k: tmux 3.8 frees the window's panes and an
+            # attached client's cached redraw scene still points at them, so the next redraw
+            # crashed the whole server (8 Dec, after a reboot: every terminal closed, three times;
+            # tmux issue 5757, fixed after 3.8). A view is one pane: any other is closed first.
+            tmux kill-pane -a -t "=locus:=$view.{top-left}" 2>/dev/null || true
+            tmux respawn-pane -k -t "=locus:=$view.{top-left}" "$(window_for "$view")"
             tmux set -w -t "=locus:=$view" @locus-view "$view"
         fi
         i=$((i + 1))

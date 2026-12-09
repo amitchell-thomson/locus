@@ -1442,6 +1442,20 @@ fn start_now_replaces_its_own_pinned_block() {
 }
 
 #[test]
+fn start_now_late_in_a_slot_is_not_in_the_past() {
+    // 9 Dec 2026: now is rounded down to the 10-min slot, so at 10:07 the block starts at 10:00,
+    // seven minutes back; the 5-min grace on placing a block refused it as "in the past".
+    let env = Env::new(true);
+    let mut e = env.engine();
+    let r = e.create_task(Author::Claude, &b4(120, "fri 17:00")).unwrap();
+    env.set_now("2026-10-12 10:07");
+    e.direct = true;
+    let s = e.start_task(Author::Alec, &r.task.id, None).unwrap();
+    e.direct = false;
+    assert!(s.changesets.iter().all(|c| c.status == Status::Applied));
+}
+
+#[test]
 fn tasks_never_finish_by_themselves() {
     // All of a 2 h task's blocks pass unanswered: they count as done, but the
     // task stays open (0 left) and asks — it's not silently dropped.

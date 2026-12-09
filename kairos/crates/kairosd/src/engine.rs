@@ -1238,7 +1238,10 @@ impl Engine {
         };
         let (target, origin_key) = self.target_for_key(&key)?;
         let time = self.parse_span(&req.start, req.end.as_deref(), req.duration_min)?;
-        // A work block you place has a time, and is not in the past (round 7b).
+        // A work block you place has a time, and is not in the past (round 7b). The grace is a
+        // slot at least: `start_task` rounds now down to the slot, so with 10-min slots a 5-min
+        // grace refused "start now" in minutes 6 to 9 of every ten (9 Dec 2026).
+        let grace = Duration::minutes(i64::from(self.constraints.slot_minutes.max(5)));
         if req.task_id.is_some() {
             match time {
                 NewTime::AllDay { .. } => {
@@ -1246,7 +1249,7 @@ impl Engine {
                         "a work block needs a time, e.g. mon 10:00".into(),
                     ));
                 }
-                NewTime::Timed { start, .. } if start < self.now() - Duration::minutes(5) => {
+                NewTime::Timed { start, .. } if start < self.now() - grace => {
                     return Err(EngineError::BadRequest(
                         "that's in the past: pick a time from now on".into(),
                     ));

@@ -3519,13 +3519,15 @@ impl Engine {
                 end.with_timezone(&tz).format("%H:%M")
             )));
         }
-        // This replaces the task's own (unpinned) blocks it overlaps, e.g. one
-        // that was planned to have started already.
+        // This replaces the task's own blocks it overlaps, e.g. one that was planned to have
+        // started already. Pinned ones too (9 Dec 2026): starting a task now supersedes the
+        // time placed for it, and keeping a pinned one made `block_in_the_way` refuse the start
+        // as overlapping the very task being started. A checked-in block is history and stays.
         let mut changesets = Vec::new();
         let overlapped: Vec<(Option<String>, String)> = self
             .blocks(&world)
             .into_iter()
-            .filter(|(b, _)| b.task_id == t.id && !b.pinned && b.start < end && b.end > start)
+            .filter(|(b, i)| b.task_id == t.id && !build::is_checked_in(&i.title) && b.start < end && b.end > start)
             .map(|(_, i)| (Some(i.source.clone()), i.uid.clone()))
             .collect();
         if !overlapped.is_empty() {

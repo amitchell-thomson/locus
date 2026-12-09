@@ -1404,6 +1404,44 @@ fn start_now_puts_a_block_from_now_and_reflows_the_rest() {
 }
 
 #[test]
+fn start_now_replaces_its_own_pinned_block() {
+    // 9 Dec 2026: a block placed by hand (pinned) at 14:00, started at 13:45, was refused as
+    // "that would overlap" the very task being started.
+    let env = Env::new(true);
+    let mut e = env.engine();
+    let r = e.create_task(Author::Claude, &b4(90, "fri 17:00")).unwrap();
+    env.set_now("2026-10-12 09:00");
+    e.direct = true;
+    e.create_event(
+        Author::Alec,
+        &kairos_core::api::CreateEventReq {
+            title: "B4 sheet".into(),
+            start: "2026-10-12T14:00:00+01:00".into(),
+            end: Some("2026-10-12T15:30:00+01:00".into()),
+            task_id: Some(r.task.id.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    env.set_now("2026-10-12 13:45");
+    let s = e.start_task(Author::Alec, &r.task.id, None).unwrap();
+    e.direct = false;
+    assert!(s.changesets.iter().all(|c| c.status == Status::Applied));
+    let world = e.world(14).unwrap();
+    let starts: Vec<String> = world
+        .instances
+        .iter()
+        .filter(|i| i.meta.task_id.as_deref() == Some(r.task.id.as_str()) && i.meta.kind == EventKind::TaskBlock)
+        .map(|i| london(i.start(chrono_tz::Europe::London)))
+        .collect();
+    assert!(starts.contains(&"2026-10-12 13:40".to_string()), "{starts:?}");
+    assert!(
+        !starts.contains(&"2026-10-12 14:00".to_string()),
+        "the pinned block went: {starts:?}"
+    );
+}
+
+#[test]
 fn tasks_never_finish_by_themselves() {
     // All of a 2 h task's blocks pass unanswered: they count as done, but the
     // task stays open (0 left) and asks — it's not silently dropped.

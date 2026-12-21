@@ -75,4 +75,18 @@ Moments beyond cards (step 11), answers to margin questions (12), the count on t
 
 ## Progress
 
+- 2026-12-21: R1 and R2 (24ffcbe): `locus/heuris/review.py`, `locus review`, MCP `learning_due`,
+  `learning_queue` (read-only annotations) and `learning_review`; deployed, live queue 20 new of 84.
+- 2026-12-21: R3 (dc050fb): the Review screen, `r` from Home; `--dump review --live` shows the
+  real queue and statistics. Deployed (the window rebuilds itself).
+- 2026-12-21: R4 (e443526): the review page (artifact `Review`, mcp on `locus`) loads the live queue
+  and stats in a browser; the widget (`Review cards`) passes the widget checker. Widgets cannot
+  open claude.ai pages, so medium and larger sizes review in the widget itself (his yes, 21 Dec).
+
 ## Report
+
+Open: his first real session (the check that `card_reviews` grows from each surface), placing
+the widget on the phone, and allowing the page's and the widget's use of the locus connector.
+Card 1 was suspended at 14:02 UTC by something other than this build (`locus review undo` with
+card 1 restores it). `tests/test_heuris_briefs.py` fails on fixture dates that aged out of the
+four-week window; unrelated, not fixed here.

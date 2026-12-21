@@ -1,6 +1,6 @@
 # locus: where it stands
 
-**As of:** 2026-12-03 · **State:** live
+**As of:** 2026-12-21 · **State:** live
 
 ## Now
 - Mail, calendar, tasks, chats, repos, library, syllabi and his notes in one index (heuris),
@@ -15,7 +15,10 @@
   vacations each; sessions adjust their topic and `locus learn sync` re-spreads (19 Nov).
   1 Dec: both paused 1–6 Dec and raised to 11 h a week for 7 Dec–9 Jan (fact:551).
   The learning record (L10: observations, cards, `learning_brief`) and the nightly pass over
-  Learning/oxdaq chats (L11) built 22 to 25 Nov; 11 cards wait for Review (plan step 13).
+  Learning/oxdaq chats (L11) built 22 to 25 Nov.
+- **Review (spec R, 21 Dec):** SM-2, 20 new a day, undoable grades (`locus review`); the Review
+  screen on `r` from Home with Anki-style statistics; on the phone a review page (Claude
+  artifact) and an iPhone widget, both through the locus connector. ~100 cards, first reviews now.
 - kairos (1 Dec): `U` / `kairos unpin` / `kairos_unpin_blocks` hand a pinned block back to the
   scheduler at low risk; `respread` and `pace` print pinned blocks left out of order; `a` with a
   time places a pinned block; the index keeps 183 days back (was 14).
@@ -27,9 +30,10 @@
   reasons, one action log (`locus actions`, `--problems`, `--lag`, `--cleanups`); cleanups file
   for registry items; kairos off its screen thread with key-to-frame budgets in CI; time joined
   across renames (`aliases`), courses counted, check-ins and kosmos's focus log added, no minute
-  twice. Not yet deployed.
+  twice. Deployed (its checks still wait on real use).
 
 ## Decided
+- 2026-12-21: Review comes ahead of phase 2, with a phone widget and a TUI screen (fact:622, spec R).
 - 2026-12-03: the next plan (ADR-013, `docs/plan/next-plan.md`); docs tidied (old engine's plans in `docs/archive/`).
 - 2026-11-18: one locus MCP for everything; Out of Bits is `out-of-bits`, grown from the G-Research AI/ML track.
 - 2026-11-16: Explore / the nightly reading digest joins the first pass (ADR-012, fact:422).
@@ -38,8 +42,7 @@
 - 2026-11-13: order C, P, L; the Project window goes.
 
 ## Next
-- **Deploy spec T** (`deploy/deploy.sh`; reinstall keryxd, kairos and keryx on the Mac; restart
-  taxisd), then its checks: a day of `locus actions --problems`, three cleanup runs, a week of
+- Spec T's checks: a day of `locus actions --problems`, three cleanup runs, a week of
   time read against his memory.
 - **The plan: `docs/plan/next-plan.md` (3 Dec, agreed).** Phase 1 (spec T) built; next is phase 2,
   spec U (the kosmos/locus split, design rounds with him), then A.

@@ -94,7 +94,7 @@ Still open from step 3: a shortfall shown on the task itself.
 - [ ] **12. Margin questions answered again,** on today's heuris search, grounded or silent; an
   unanswerable one parked and retried as material arrives, never dropped. Optionally the answer
   back on the tablet beside the document.
-- [ ] **13. Review, the one daily habit (absorbs L12):** cards due, answers to his questions
+- [x] **13. Review, the one daily habit (absorbs L12):** (cards part built 21 Dec, spec R: 24ffcbe, dc050fb, e443526; answers to questions and notes worth seeing again wait for steps 11 and 12) cards due, answers to his questions
   ("you asked this on page 12 of ..."), notes worth seeing again ("you noted this at the Jane
   Street talk; it bears on OXDAQ D39"). Grades 1/2/3, the "this is wrong" key, uncapped reviews,
   about 20 new a day, the count on the kosmos bar.

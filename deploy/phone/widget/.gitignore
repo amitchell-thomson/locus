@@ -4,3 +4,5 @@ index.html
 start.js
 *.svg
 review.json
+.rounds.json
+kept/

@@ -453,6 +453,42 @@ def cmd_learn(args) -> None:
             raise SystemExit(f"kairos said no: {e} {detail}".strip())
 
 
+def cmd_review(args) -> None:
+    """Review (spec R): `locus review` prints the queue and statistics (`--json` for the Review
+    screen, one ssh call); `locus review <card> <1|2|3|wrong|suspend|edit|undo>` acts on a card;
+    `locus review undo` undoes the newest change; `locus review due` is the glance."""
+    import json as _json
+    from contextlib import closing
+
+    from locus.heuris import db as hdb
+    from locus.heuris import review as V
+
+    with closing(hdb.connect()) as conn:
+        try:
+            if args.card is None:
+                e = V.export(conn)
+                if args.json:
+                    print(_json.dumps(e))
+                    return
+                t = e["stats"]["today"]
+                print(f"{t['due_left']} due, {t['new_left']} new today ({e['new_waiting']} new waiting); "
+                      f"{t['done']} done today; streak {e['stats']['streak']}")
+                for c in e["cards"][:args.limit]:
+                    print(f"card:{c['id']} {c['goal']}/{c['track']} [{'new' if c['is_new'] else c['due']}] {c['prompt'][:90]}")
+                return
+            if args.card == "due":
+                print(_json.dumps(V.due_summary(conn)))
+                return
+            if args.card == "undo":
+                print(V.undo(conn))
+                return
+            cid = int(args.card.removeprefix("card:"))
+            print(V.act(conn, cid, args.action or "", note=args.note, prompt=args.prompt, answer=args.answer,
+                        seen=args.seen, took_ms=args.ms))
+        except (V.ReviewError, ValueError) as e:
+            raise SystemExit(str(e))
+
+
 def cmd_restore_ledger(args) -> None:
     """Add a snapshot's facts and learning state back into heuris.db (rows not there only)."""
     from locus import backup as bk
@@ -1809,6 +1845,18 @@ def main(argv=None) -> None:
     ple.add_argument("--all", action="store_true", help="list: archived goals too")
     ple.add_argument("--json", action="store_true")
     ple.set_defaults(func=cmd_learn)
+
+    prv = sub.add_parser("review", help="spec R: the card queue, grades and statistics")
+    prv.add_argument("card", nargs="?", help="a card id (or `due`, or `undo` for the newest change)")
+    prv.add_argument("action", nargs="?", help="1 again, 2 hard, 3 good, wrong, suspend, edit, undo")
+    prv.add_argument("--seen", help="the card's `changed` as the queue showed it: refused if it moved on")
+    prv.add_argument("--ms", type=int, help="how long the card took, in milliseconds")
+    prv.add_argument("--note", help="wrong: what is wrong with it")
+    prv.add_argument("--prompt", help="edit: the new prompt")
+    prv.add_argument("--answer", help="edit: the new answer")
+    prv.add_argument("--limit", type=int, default=30)
+    prv.add_argument("--json", action="store_true")
+    prv.set_defaults(func=cmd_review)
 
     prl = sub.add_parser("restore-ledger", help="add a snapshot's facts and learning state back into heuris.db")
     prl.add_argument("snapshot", help="a snapshot directory or its name")

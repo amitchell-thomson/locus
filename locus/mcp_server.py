@@ -33,6 +33,7 @@ are local (Ollama embedding, CPU reranker); the billable `query` tool is retired
 from __future__ import annotations
 
 import itertools
+import json
 import time
 import traceback
 from pathlib import Path
@@ -258,16 +259,26 @@ def _build(enable_query: bool = False, host: str = "127.0.0.1", public=None) -> 
         ) + gateway.instructions(),
     )
 
-    def tool():
+    def tool(*, read_only: bool | None = None):
         """Register a tool through `_instrument` — the logging and error-to-text guard.
 
         Every tool goes through here, with no opt-out: the guarantee is only worth anything if
         it holds for the tool that turns out to be broken, and which one that is cannot be
         known in advance.
+
+        `read_only` sets the MCP annotation (spec R): the Claude iPhone app runs a tool from a
+        widget's `load()` only if its server marks it read-only, and runs a write marked as a
+        plain (non-destructive) write at the first tap. Unmarked tools are left as they were.
         """
 
         def deco(fn):
-            return mcp.tool()(_off_loop(_instrument(fn)))
+            ann = None
+            if read_only is not None:
+                from mcp.types import ToolAnnotations
+
+                ann = ToolAnnotations(readOnlyHint=read_only, destructiveHint=False,
+                                      idempotentHint=read_only, openWorldHint=False)
+            return mcp.tool(annotations=ann)(_off_loop(_instrument(fn)))
 
         return deco
 
@@ -879,6 +890,67 @@ def _register_learning(tool) -> None:
                 return R.add_cards(c, goal, cards, session=session, origin=origin).line("card")
             except (R.RecordError, L.LearningError) as e:
                 return f"No cards written: {e}"
+
+
+    from locus.heuris import review as V
+
+    @tool(read_only=True)
+    def learning_due() -> str:
+        """Review at a glance (spec R): cards due now, new cards left today, done today and the
+        streak, as JSON: {due, new, left, done, streak, date, week, next_days}. `week` is reviews
+        per day for the last seven days, `next_days` cards due on each of the next seven. For
+        the phone widget and "how many cards have I got"."""
+        with _conn() as c:
+            return json.dumps(V.due_summary(c))
+
+    @tool(read_only=True)
+    def learning_queue(limit: int = 30, stats: bool = False) -> str:
+        """Today's Review queue as JSON: due cards first (failed-today last), then today's new
+        cards (about 20 a day). Each card: {id, goal, track, topic_title, prompt, answer, moment,
+        quote (his words at the moment it came from), is_new, interval, due, changed}. Pass a
+        card's `changed` back to `learning_review` as `seen`. With stats=true, the statistics
+        too (today, streak, heat: a year of reviews per day, forecast: 30 days of cards due,
+        stages per track, retention).
+
+        Args:
+            limit: at most this many cards (the queue's counts are always whole).
+            stats: include the statistics.
+        """
+        with _conn() as c:
+            e = V.export(c)
+            out = {"today": e["today"], "relearn_gap": e["relearn_gap"], "cards": e["cards"][:max(0, limit)],
+                   "total": len(e["cards"]), "new_waiting": e["new_waiting"], "summary": e["stats"]["today"]}
+            if stats:
+                out["stats"] = e["stats"]
+            return json.dumps(out)
+
+    @tool(read_only=False)
+    def learning_review(card: int, action: str, seen: str | None = None, took_ms: int | None = None,
+                        note: str | None = None, prompt: str | None = None, answer: str | None = None) -> str:
+        """Grade or change one Review card (spec R) as HE decided it, never on your own judgement:
+        "1" again (back in today's queue), "2" hard, "3" good; "wrong" (the card's answer is wrong:
+        out of Review and into the next session's brief, with `note`); "suspend"; "edit" (new
+        `prompt` and/or `answer`); "undo" (the card's newest change). Returns JSON {ok, said,
+        card, again, due, changed}.
+
+        Args:
+            card: the card id.
+            action: 1, 2, 3, wrong, suspend, edit or undo.
+            seen: the card's `changed` from the queue: refused as "already graded" if it moved on.
+            took_ms: how long he took on it.
+            note: wrong: what is wrong with it.
+            prompt: edit: the new prompt.
+            answer: edit: the new answer.
+        """
+        with _conn() as c:
+            try:
+                said = V.act(c, card, action, note=note, prompt=prompt, answer=answer, seen=seen, took_ms=took_ms)
+            except (V.ReviewError, ValueError) as e:
+                return json.dumps({"ok": False, "said": str(e), "card": card})
+            row = c.execute("SELECT due, interval_days, changed, state FROM cards WHERE id=?", (card,)).fetchone()
+            return json.dumps({"ok": True, "said": said, "card": card, "due": row[0] if row else None,
+                               "again": bool(row and row[3] == "active" and row[1] == 0 and action.strip() == "1"),
+                               "changed": row[2] if row else None})
 
 
 def _login_routes(mcp, provider) -> None:

@@ -23,6 +23,8 @@ pub enum ScreenId {
     Projects,
     /// The Home chat's conversations (files-and-chat M2), on `i` from anywhere.
     Chat,
+    /// Review (spec R): the cards, Anki style, with their statistics; `r` on Home.
+    Review,
 }
 
 /// A part of a screen that a letter focuses; Enter on it opens `detail`, if it has one.
@@ -38,7 +40,7 @@ const fn s(letter: char, title: &'static str, detail: Option<ScreenId>) -> Secti
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 11] = [
+    pub const ALL: [ScreenId; 12] = [
         ScreenId::Home,
         ScreenId::System,
         ScreenId::Budget,
@@ -50,6 +52,7 @@ impl ScreenId {
         ScreenId::Tasks,
         ScreenId::Projects,
         ScreenId::Chat,
+        ScreenId::Review,
     ];
 
     /// The name used on the command line and in the use log.
@@ -66,6 +69,7 @@ impl ScreenId {
             ScreenId::Tasks => "tasks",
             ScreenId::Projects => "projects",
             ScreenId::Chat => "chat",
+            ScreenId::Review => "review",
         }
     }
 
@@ -87,6 +91,7 @@ impl ScreenId {
             ScreenId::Tasks => "tasks",
             ScreenId::Projects => "projects",
             ScreenId::Chat => "chat",
+            ScreenId::Review => "review",
         }
     }
 

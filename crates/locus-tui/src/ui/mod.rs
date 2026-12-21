@@ -8,6 +8,7 @@ pub mod home;
 mod keys;
 pub mod learning;
 pub mod projects;
+pub mod review;
 pub mod system;
 pub mod tasks;
 pub mod widgets;
@@ -38,6 +39,7 @@ pub fn draw(f: &mut Frame, app: &App) {
         ScreenId::Tasks => tasks::draw(f, body, app),
         ScreenId::Projects => projects::draw(f, body, app),
         ScreenId::Chat => chat::draw(f, body, app),
+        ScreenId::Review => review::draw(f, body, app),
     }
     draw_footer(f, footer, app);
     if app.keys_open {
@@ -60,6 +62,7 @@ pub fn screen_key(app: &mut App, k: KeyEvent) -> bool {
         ScreenId::Tasks => tasks::key(app, k),
         ScreenId::Projects => projects::key(app, k),
         ScreenId::Chat => chat::key(app, k),
+        ScreenId::Review => review::key(app, k),
     }
 }
 
@@ -135,6 +138,7 @@ pub fn screen_keys(s: ScreenId) -> &'static [(&'static str, &'static str)] {
         ScreenId::Tasks => tasks::KEYS,
         ScreenId::Projects => projects::KEYS,
         ScreenId::Chat => chat::KEYS,
+        ScreenId::Review => review::KEYS,
     }
 }
 

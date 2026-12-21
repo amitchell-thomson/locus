@@ -29,6 +29,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("␣", "ask the chat"),
     ("p", "every project, by where it stands"),
     ("L", "learning"),
+    ("r", "review cards"),
 ];
 
 /// Projects in the order Home lists them: a session that needs you first, then the attended
@@ -1006,21 +1007,47 @@ fn draw_studies(f: &mut Frame, area: Rect, app: &App) {
     if app.home_live {
         state = "not live yet".into();
     }
+    // Review (spec R): the cards left today, once the server has said.
+    let cards = app.review.export.as_ref().map(|_| app.review.queue.len());
+    let mut status = vec![Span::styled(
+        state,
+        if to_agree > 0 && !app.home_live {
+            st("peach")
+        } else {
+            dim()
+        },
+    )];
+    if let Some(n) = cards {
+        let what = match n {
+            0 => "cards done today".to_string(),
+            1 => "1 card to review".to_string(),
+            n => format!("{n} cards to review"),
+        };
+        status = vec![Span::styled(what, if n > 0 { bold(st("peach")) } else { st("green") })];
+    }
     out.push(row(
-        vec![
-            pointer(ids.len(), sel),
-            Span::styled(format!(" {} ", glyph::IDEA), st("yellow")),
-            Span::styled(format!("{:<35}", "learning"), bold(st("yellow"))),
-            Span::styled(
-                state,
-                if to_agree > 0 && !app.home_live {
-                    st("peach")
-                } else {
-                    dim()
-                },
-            ),
-        ],
-        vec![Span::styled("L ", bold(keyst()))],
+        [
+            vec![
+                pointer(ids.len(), sel),
+                Span::styled(format!(" {} ", glyph::IDEA), st("yellow")),
+                // Narrower once the cards' count needs the room.
+                Span::styled(
+                    if cards.is_some() {
+                        format!("{:<11}", "learning")
+                    } else {
+                        format!("{:<35}", "learning")
+                    },
+                    bold(st("yellow")),
+                ),
+            ],
+            status,
+        ]
+        .concat(),
+        if cards.is_some() {
+            vec![Span::styled("r ", bold(keyst())), Span::styled("L ", bold(keyst()))]
+        } else {
+            vec![Span::styled("L ", bold(keyst()))]
+        },
         area.width,
     ));
     lines(f, area, out);
@@ -1259,6 +1286,11 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
         }
         (_, KeyCode::Char('L')) => {
             app.open(ScreenId::Learning);
+            true
+        }
+        // Review (spec R): the cards, from anywhere on Home.
+        (_, KeyCode::Char('r')) if k.modifiers.is_empty() => {
+            app.open(ScreenId::Review);
             true
         }
         _ => false,

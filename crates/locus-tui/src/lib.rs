@@ -12,6 +12,7 @@ pub mod live;
 pub mod mail;
 pub mod maildates;
 pub mod markdown;
+pub mod review;
 pub mod screen;
 pub mod ui;
 pub mod uselog;

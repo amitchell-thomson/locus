@@ -147,6 +147,9 @@ fn main() -> Result<()> {
             // The learning goals too, so `--dump learning --live` and Approve's curricula show
             // what the window shows (the L3 check ran against the server and missed the window).
             apply_live(&mut app, Live::Learning(locus_tui::live::fetch_learning()));
+            // Review's queue and statistics (spec R), read once as the worker reads them.
+            app.review
+                .apply(locus_tui::review::Outcome::Fetched(locus_tui::review::fetch()));
             let others = locus_tui::live::scan_unregistered_repos(&app.fixtures.registry);
             apply_live(&mut app, Live::Others(others));
         }
@@ -410,6 +413,8 @@ fn run(mut app: App) -> Result<()> {
     // on a thread of their own; the server's system section every 5 minutes on another, since
     // ssh can take seconds.
     app.go_live();
+    // Review (spec R, R-D4): grades and the export on a thread of their own.
+    app.review.start_worker();
     let (live_tx, live_rx) = std::sync::mpsc::channel::<Live>();
     {
         let registry = app.fixtures.registry.clone();
@@ -510,6 +515,12 @@ fn run(mut app: App) -> Result<()> {
                 wake.fetch_add(1, Ordering::Relaxed);
             }
             dirty |= app.chat.pump();
+            let (review_moved, review_note) = app.review.pump();
+            dirty |= review_moved;
+            if let Some(n) = review_note {
+                app.note = Some(n);
+                dirty = true;
+            }
             if let Some(n) = app.chat.fact_note.take() {
                 app.note = Some(n);
                 dirty = true;

@@ -1,0 +1,42 @@
+---
+source: crates/locus-tui/tests/dump.rs
+expression: "dump::render(&a, 95, 38).unwrap()"
+---
+╭ review · 20 left · 0 done today ────────────────────────────────────────────────── esc back ╮
+│─ new card · cpp-oxdaq · python-data-model ─── ─ today · 0 of 20 · streak 0, best 0 ─────────│
+│  #1 · The Python data model and dataclasse…    ──────────────────────────────────────────   │
+│                                                0 due · 20 new · 0 again · 0 min             │
+│  What does __hash__ take and return, and      ─ reviews · 42 weeks · 0 in a year ───────────│
+│  what must it be built from?                   mo ··········································│
+│                                                   ········································· │
+│                                                we ········································· │
+│                                                   ········································· │
+│                                                fr ········································· │
+│                                                   ········································· │
+│                                                su ········································· │
+│                                               ─ due · next 20 days · 0 this week ───────────│
+│                                                   nothing due yet: cards get dates as you gr│
+│                                               ─ cards · no true reviews yet ────────────────│
+│                                                coding-python     █████████         11       │
+│                                                cpp-compilation-… ████████           9       │
+│                                                oxdaq-build       ████████████████  20       │
+│                                                python-data-model ████████████████  19       │
+│                                                python-testing    ████████           9       │
+│                                                fixed-income      ████████████      15       │
+│                                                project-defence   █                  1       │
+│                                                █ new  █ learning  █ young  █ mature         │
+│                                                                                             │
+│                                                                                             │
+│                                                                                             │
+│                                                                                             │
+│                                                                                             │
+│                                                                                             │
+│                                                                                             │
+│                                                                                             │
+│                                                                                             │
+│                                                                                             │
+│──────────────────────────────────────────────                                               │
+│  ␣ show the answer                                                                          │
+│  w wrong · s suspend · e edit · u undo                                                      │
+╰─────────────────────────────────────────────────────────────────────────────────────────────╯
+ ⏎ open · l log · / ask · i chat · ? keys

@@ -135,6 +135,8 @@ pub struct App {
     pub other_repos: Vec<(String, Option<(locus_contract::Time, String)>)>,
     /// `^r` asked for the live data now; the window's loop wakes its fetching threads.
     pub refresh_requested: bool,
+    /// Review (spec R): the session of cards, its statistics, and the grades on their way.
+    pub review: crate::review::Review,
 }
 
 impl App {
@@ -179,7 +181,9 @@ impl App {
             home_live: false,
             other_repos: Vec::new(),
             refresh_requested: false,
+            review: crate::review::Review::default(),
         };
+        app.review = crate::review::Review::with_export(app.fixtures.review.clone());
         app.uselog.record(root.name(), "open");
         app
     }
@@ -235,6 +239,8 @@ impl App {
             tracks: Vec::new(),
             sheets: Vec::new(),
         };
+        // The sample cards go too: the server's queue arrives with the review worker's first read.
+        self.review = crate::review::Review::default();
     }
 
     /// Back to Home with nothing open on it.
@@ -253,6 +259,9 @@ impl App {
     }
 
     pub fn open(&mut self, screen: ScreenId) {
+        if screen == ScreenId::Review && !self.review.started {
+            self.review.refill();
+        }
         self.stack.push(screen);
         self.focus_below.push(self.focus.take());
         self.uselog.record(screen.name(), "open");
@@ -374,6 +383,7 @@ impl App {
     /// Typing into a list's own field, where no key is a command.
     fn typing(&self) -> bool {
         self.screen() == ScreenId::Approve && (self.approve_filtering || self.approve_pick.is_some())
+            || self.screen() == ScreenId::Review && self.review.input.is_some()
     }
 
     /// What a key of the shared table does when the screen gave it no meaning of its own.
@@ -918,6 +928,7 @@ mod tests {
         for (letter, want) in [
             ('p', ScreenId::Projects),
             ('L', ScreenId::Learning),
+            ('r', ScreenId::Review),
             ('l', ScreenId::AutoLog),
             ('i', ScreenId::Chat),
         ] {

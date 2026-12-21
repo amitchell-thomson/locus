@@ -38,6 +38,8 @@ pub struct Fixtures {
     pub learning: Learning,
     pub tasks: Tasks,
     pub projects: BTreeMap<String, ProjectFixture>,
+    /// A Review export (spec R), as `locus review --json` prints it; a set may have none.
+    pub review: Option<crate::review::Export>,
 }
 
 #[derive(Debug, Clone)]
@@ -96,6 +98,7 @@ impl Fixtures {
             learning: read(dir, "learning.json")?,
             tasks: read(dir, "tasks.json")?,
             projects,
+            review: read_opt(dir, "review.json")?,
         })
     }
 
@@ -122,6 +125,9 @@ impl Fixtures {
         .collect();
         for id in self.projects.keys() {
             out.insert(format!("projects/{id}/view.json"));
+        }
+        if self.review.is_some() {
+            out.insert("review.json".into());
         }
         out
     }

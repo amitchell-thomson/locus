@@ -1,0 +1,37 @@
+{
+ "skill": "65e025cb.2fec573a",
+ "harness": "1.1",
+ "name": "Review cards",
+ "prompt": "A locus learning widget for my phone (the locus connector): how many cards are left to learn today, and the next card to turn over and grade, since a widget cannot open the review page.",
+ "look": {
+  "level": 3,
+  "style": "Done ring",
+  "idea": "How many cards are left, and a ring of done",
+  "hero": "Cards left today, in a ring that fills as they are done",
+  "archetype": "ring",
+  "palette": "black and yellow",
+  "type": "rounded"
+ },
+ "hosts": [],
+ "location": false,
+ "settings": [],
+ "connector": {
+  "name": "locus",
+  "tools": [
+   "learning_queue",
+   "learning_due",
+   "learning_review"
+  ],
+  "reads": [
+   "learning_due",
+   "learning_queue"
+  ]
+ },
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 30
+  }
+ ]
+}

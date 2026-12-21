@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Review</title>
+<meta name="claude:search" content="A flashcard review page in the style of Anki: one index card at a time, tap to turn it over, then grade it again, hard or good. A second view shows a year of reviews as a heatmap, the cards due over the next month and how many cards are new, young or mature.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Archivo:wdth,wght@100..125,500..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#1d2b4f,#0b1222);--ink:light-dark(#f4f6fb,#e9edf6);--dim:light-dark(#b9c3dc,#8d99b5);
+--card:light-dark(#ffffff,#18213a);--cink:light-dark(#141a2b,#eef1f8);--cdim:light-dark(#5b6478,#9aa5bf);
+--rule:#e5484d;--line:light-dark(#c9d7f0,#2a3552);
+--again:light-dark(#c62f35,#ff6b70);--hard:light-dark(#9a5b00,#f3b04a);--good:light-dark(#1d7a3c,#5fd38a);
+--btn:light-dark(#2b3c66,#1c2742)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip;
+min-height:100dvh;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px)}
+main{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-height:calc(100dvh - 40px)}
+header{display:flex;align-items:baseline;gap:12px}
+h1{font:800 32px/1.05 Archivo,sans-serif;font-stretch:112%;margin:0;flex:1}
+nav a{color:var(--dim);text-decoration:none;font-size:15px;padding:10px 4px}
+nav a[aria-current]{color:var(--ink);font-weight:700}
+.bar{height:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 18%,transparent);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--rule);width:0;transition:width .3s}
+.counts{display:flex;gap:16px;font:600 15px Archivo,sans-serif;color:var(--dim)}
+.counts b{color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums}
+#card{flex:1;background:var(--card);color:var(--cink);border-radius:10px;padding:0 20px 20px;cursor:pointer;
+display:flex;flex-direction:column;min-height:52dvh;box-shadow:0 10px 30px rgb(0 0 0/.25);
+background-image:linear-gradient(var(--card) 46px,transparent 46px),repeating-linear-gradient(transparent 0 33px,var(--line) 33px 34px)}
+#card .top{height:46px;border-bottom:2px solid var(--rule);display:flex;align-items:center;gap:8px;font-size:13px;color:var(--cdim);margin:0 -20px 14px;padding:0 20px}
+#card .top span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font:700 12px Archivo,sans-serif;padding:2px 7px;border-radius:4px;background:var(--rule);color:#fff;flex:none}
+#prompt{font-size:21px;line-height:34px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+#answer{border-top:1px dashed var(--cdim);margin-top:16px;padding-top:12px}
+#answer p{margin:0;font-size:19px;line-height:34px;white-space:pre-wrap;overflow-wrap:anywhere}
+#quote{color:var(--cdim);font-style:italic;font-size:15px;line-height:1.5;margin-top:12px!important}
+.hint{margin-top:auto;padding-top:16px;text-align:center;color:var(--cdim);font-size:15px}
+.grades{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+button{font:inherit;border:0;border-radius:10px;min-height:44px;cursor:pointer;color:var(--ink);background:var(--btn)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--rule);outline-offset:2px}
+.grades button{min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:17px;background:var(--card)}
+.grades button small{font:500 13px Archivo,sans-serif;color:var(--cdim)}
+#g1{color:var(--again)}#g2{color:var(--hard)}#g3{color:var(--good)}
+#reveal{min-height:64px;font-size:18px;font-weight:700;background:var(--card);color:var(--cink);width:100%}
+.tools{display:flex;gap:10px;justify-content:space-between}
+.tools button{background:none;color:var(--dim);font-size:15px;padding:0 6px}
+#status{min-height:22px;font-size:14px;color:var(--dim);text-align:center}
+#wrongbox{display:flex;gap:8px}#wrongbox input{flex:1;font:16px inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--cink)}
+.done{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px}
+.done big{font:800 52px/1.05 Archivo,sans-serif;font-stretch:112%}
+.stats{display:flex;flex-direction:column;gap:22px}
+.stats h2{font:700 17px Archivo,sans-serif;margin:0 0 8px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px}
+.tiles div{font-size:14px;color:var(--dim)}.tiles b{display:block;font:800 34px/1.05 Archivo,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+#heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:3px;overflow-x:auto;padding-bottom:4px}
+#heat i{width:12px;height:12px;border-radius:2px;background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.fc{display:flex;align-items:flex-end;gap:3px;height:110px;border-bottom:1px solid var(--dim)}
+.fc i{flex:1;background:var(--rule);border-radius:2px 2px 0 0;min-height:1px}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
+.st{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.st span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb{display:flex;height:14px;border-radius:3px;overflow:hidden;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.key{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--dim)}.key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Review</h1><nav><a href="#" id="navq">Cards</a> · <a href="#stats" id="navs">Stats</a></nav></header>
+  <section id="qv" style="display:contents">
+    <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+    <div class="counts"><span><b id="cdue">–</b> due</span><span><b id="cnew">–</b> new</span><span><b id="cdone">0</b> done</span></div>
+    <article id="card" tabindex="0" aria-live="polite" hidden>
+      <div class="top"><span class="tag" id="kind">new</span><span id="where"></span></div>
+      <p id="prompt"></p>
+      <div id="answer" hidden><p id="ans"></p><p id="quote"></p></div>
+      <div class="hint" id="tap">Tap to turn over</div>
+    </article>
+    <div class="done" id="empty"><big id="emptybig">Loading</big><span id="emptytxt">Reading your cards from locus</span></div>
+    <button id="reveal" hidden>Show answer</button>
+    <div class="grades" id="grades" hidden>
+      <button id="g1" data-g="1">Again<small id="i1"></small></button>
+      <button id="g2" data-g="2">Hard<small id="i2"></small></button>
+      <button id="g3" data-g="3">Good<small id="i3"></small></button>
+    </div>
+    <form id="wrongbox" hidden><input id="wrongnote" placeholder="What is wrong with it?" aria-label="What is wrong with the card"><button>Mark wrong</button></form>
+    <div class="tools"><button id="undo" disabled>Undo</button><button id="wrong">This is wrong</button><button id="susp">Suspend</button></div>
+    <div id="status" role="status"></div>
+  </section>
+  <section id="sv" class="stats" hidden>
+    <div class="tiles">
+      <div><b id="sstreak">–</b>day streak</div><div><b id="stoday">–</b>reviewed today</div>
+      <div><b id="sret">–</b>passed, last 30 days</div><div><b id="stotal">–</b>reviews in all</div>
+    </div>
+    <div><h2>The last year</h2><div id="heat" aria-label="Reviews per day over the last year"></div></div>
+    <div><h2>Due in the next 30 days</h2><div class="fc" id="fc"></div><div class="axis"><span>today</span><span>+2 weeks</span><span>+30 days</span></div></div>
+    <div><h2>Cards by stage</h2><div class="key" id="key"></div><div id="stages"></div></div>
+  </section>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const SERVER = "locus";
+const STAGE = [["new","#7aa2f7"],["learning","#e5484d"],["young","#f3b04a"],["mature","#3fb96b"]];
+let mcp = null, queue = [], done = 0, shownAt = 0, last = null, gap = 4, total0 = 0, stats = null;
+
+function parse(res) {
+  let p = res?.payload;
+  if (p == null) p = res?.content?.find?.(b => b.type === "text")?.text;
+  for (let i = 0; i < 3 && typeof p === "string"; i++) { try { p = JSON.parse(p); } catch { break; } }
+  if (p && typeof p === "object" && Object.keys(p).length === 1 && "result" in p) return parse({payload: p.result});
+  return p;
+}
+const say = t => { $("status").textContent = t || ""; };
+
+// SM-2 as locus/heuris/review.py `schedule` runs it: the days each grade would give.
+function next(c, g) {
+  const ivl = c.interval, reps = c.reps;
+  if (g === 1) return 0;
+  if (g === 2) return reps === 0 ? 1 : Math.max(ivl + 1, Math.round(ivl * 1.2));
+  if (reps === 0) return 1;
+  if (reps === 1) return Math.max(3, ivl + 1);
+  return Math.max(ivl + 1, Math.round(ivl * c.ease));
+}
+const days = n => n === 0 ? "today" : n < 31 ? n + "d" : n < 365 ? Math.round(n / 30) + "mo" : (n / 365).toFixed(1) + "y";
+
+function counts() {
+  const due = queue.filter(c => !c.is_new).length, nw = queue.length - due;
+  $("cdue").textContent = due; $("cnew").textContent = nw; $("cdone").textContent = done;
+  const all = done + queue.length;
+  $("prog").style.width = all ? (100 * done / all) + "%" : "100%";
+}
+
+function show() {
+  counts();
+  $("wrongbox").hidden = true;
+  const c = queue[0];
+  const has = !!c;
+  $("card").hidden = !has; $("empty").hidden = has; $("reveal").hidden = !has; $("grades").hidden = true;
+  $("wrong").disabled = $("susp").disabled = !has;
+  if (!has) {
+    $("emptybig").textContent = "All done";
+    const tom = stats?.forecast?.[1];
+    $("emptytxt").textContent = done ? `${done} reviewed today.` + (tom != null ? ` ${tom} due tomorrow.` : "") : "Nothing due right now.";
+    return;
+  }
+  $("kind").textContent = c.is_new ? "new" : c.interval < 1 ? "again" : "review";
+  $("where").textContent = [c.track, c.topic_title].filter(Boolean).join(" · ");
+  $("prompt").textContent = c.prompt;
+  $("ans").textContent = c.answer;
+  $("quote").textContent = c.quote ? `You said: “${c.quote}”` : "";
+  $("answer").hidden = true; $("tap").hidden = false;
+  shownAt = Date.now();
+}
+
+function reveal() {
+  const c = queue[0];
+  if (!c || !$("answer").hidden) return;
+  $("answer").hidden = false; $("tap").hidden = true; $("reveal").hidden = true; $("grades").hidden = false;
+  for (const g of [1, 2, 3]) $("i" + g).textContent = days(next(c, g));
+}
+
+async function act(card, action, extra = {}) {
+  const r = parse(await mcp.callTool(SERVER, "learning_review", {card: card.id, action, seen: card.changed, ...extra}));
+  if (!r || r.ok === false) throw new Error(r?.said || "locus did not answer");
+  return r;
+}
+
+async function grade(g) {
+  const c = queue[0];
+  if (!c || $("answer").hidden) return;
+  queue.shift();
+  const took = Date.now() - shownAt;
+  show();
+  say("Saving…");
+  try {
+    const r = await act(c, String(g), {took_ms: took});
+    last = {card: c};
+    $("undo").disabled = false;
+    if (g === 1) {
+      c.changed = r.changed; c.interval = 0; c.reps = 0; c.is_new = false;
+      queue.splice(Math.min(gap, queue.length), 0, c);
+    } else done++;
+    say(""); counts();
+    if (!queue.length) show();
+  } catch (e) {
+    say(e.message.includes("already graded") ? "Already graded on another device: skipped." : "Not saved: " + e.message);
+    if (!e.message.includes("already graded")) { queue.unshift(c); show(); }
+  }
+}
+
+async function undo() {
+  if (!last) return;
+  $("undo").disabled = true; say("Undoing…");
+  try {
+    await mcp.callTool(SERVER, "learning_review", {card: last.card.id, action: "undo"});
+    last = null; say(""); await load();
+  } catch (e) { say("Could not undo: " + e.message); $("undo").disabled = false; }
+}
+
+async function drop(action, extra) {
+  const c = queue[0];
+  if (!c) return;
+  try {
+    await act(c, action, extra);
+    queue.shift(); last = {card: c}; $("undo").disabled = false;
+    say(action === "wrong" ? "Marked wrong: it goes back to a session." : "Suspended."); show();
+  } catch (e) { say("Not saved: " + e.message); }
+}
+
+async function load(withStats = false) {
+  const r = parse(await mcp.callTool(SERVER, "learning_queue", {limit: 200, stats: withStats || !stats}));
+  if (!r || !Array.isArray(r.cards)) throw new Error("locus sent no queue");
+  queue = r.cards; gap = r.relearn_gap || 4; done = r.summary?.done || 0;
+  if (r.stats) { stats = r.stats; drawStats(); }
+  show();
+}
+
+function drawStats() {
+  const s = stats; if (!s) return;
+  $("sstreak").textContent = s.streak; $("stoday").textContent = s.today.done; $("stotal").textContent = s.total_reviews;
+  const a = s.retention?.all; $("sret").textContent = a && a.of ? Math.round(100 * a.passed / a.of) + "%" : "–";
+  const heat = s.heat.slice(-7 * 26), mx = Math.max(1, ...heat);
+  const lead = (7 - (heat.length % 7)) % 7;
+  $("heat").innerHTML = "<i style='visibility:hidden'></i>".repeat(lead) + heat.map(n =>
+    `<i style="${n ? `background:color-mix(in srgb,var(--rule) ${25 + Math.round(75 * n / mx)}%,transparent)` : ""}" title="${n}"></i>`).join("");
+  const fm = Math.max(1, ...s.forecast);
+  $("fc").innerHTML = s.forecast.map(n => `<i style="height:${100 * n / fm}%" title="${n}"></i>`).join("");
+  $("key").innerHTML = STAGE.map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("");
+  const box = $("stages"); box.textContent = "";
+  for (const r of s.stages) {
+    const n = STAGE.reduce((t, [k]) => t + r[k], 0); if (!n) continue;
+    const row = document.createElement("div"); row.className = "st";
+    const name = document.createElement("span"); name.textContent = r.track;
+    const bar = document.createElement("div"); bar.className = "sb";
+    for (const [k, c] of STAGE) if (r[k]) { const i = document.createElement("i"); i.style.cssText = `width:${100 * r[k] / n}%;background:${c}`; bar.append(i); }
+    const num = document.createElement("span"); num.textContent = n;
+    row.append(name, bar, num); box.append(row);
+  }
+}
+
+function route() {
+  const st = location.hash === "#stats";
+  $("qv").hidden = st; $("qv").style.display = st ? "none" : "contents"; $("sv").hidden = !st;
+  $("navq").toggleAttribute("aria-current", !st); $("navs").toggleAttribute("aria-current", st);
+  if (st && mcp) load(true).catch(e => say(e.message));
+}
+
+$("card").addEventListener("click", reveal);
+$("reveal").addEventListener("click", reveal);
+for (const g of [1, 2, 3]) $("g" + g).addEventListener("click", () => grade(g));
+$("undo").addEventListener("click", undo);
+$("susp").addEventListener("click", () => drop("suspend"));
+$("wrong").addEventListener("click", () => { $("wrongbox").hidden = false; $("wrongnote").focus(); });
+$("wrongbox").addEventListener("submit", e => { e.preventDefault(); drop("wrong", {note: $("wrongnote").value}); $("wrongnote").value = ""; });
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === " ") { e.preventDefault(); reveal(); }
+  else if ("123".includes(e.key) && e.key.length === 1) grade(+e.key);
+  else if (e.key === "u") undo();
+});
+addEventListener("hashchange", route);
+route();
+
+(async () => {
+  mcp = await window.claude?.use?.("mcp");
+  if (!mcp) {
+    $("emptybig").textContent = "No connection";
+    $("emptytxt").textContent = "Open this page in the Claude app, signed in, with the locus connector on.";
+    return;
+  }
+  try { await load(true); route(); }
+  catch (e) { $("emptybig").textContent = "Could not load"; $("emptytxt").textContent = e.message; }
+})();
+}
+</script>
+</body>
+</html>

@@ -50,6 +50,7 @@ class Action:
     paint_ms: int | None = None
     back: bool = False
     unconfirmed: bool = False
+    superseded: bool = False
 
     @property
     def problem(self) -> str | None:
@@ -61,7 +62,9 @@ class Action:
         if self.status in {"refused", "failed"}:
             return f"{self.status}: {self.detail or ''}".strip()
         # Approve's decisions are final when keryxd answers: there is no list to agree.
-        if self.status == "applied" and self.seen_ms is None and self.app != "approve":
+        # A newer change to the same item took its place before the list showed it (a run of
+        # nudges: kairos keeps one pending copy per item, so only the last is seen, 22 Dec).
+        if self.status == "applied" and self.seen_ms is None and self.app != "approve" and not self.superseded:
             return "answered, not yet seen"
         return None
 
@@ -124,10 +127,27 @@ def read(path: Path | None = None, since: datetime | None = None) -> list[Action
         elif phase == "unconfirmed":
             a.unconfirmed = True
     out = [a for a in acts.values() if a.started is not None]
+    _mark_superseded(out)
     if since is not None:
         out = [a for a in out if a.started and a.started >= since]
     out.sort(key=lambda a: a.started or datetime.min.replace(tzinfo=timezone.utc))
     return out
+
+
+SUPERSEDE_WINDOW = timedelta(seconds=90)   # kairos keeps a pending copy 90 s (`LocalPatch.until`)
+
+
+def _mark_superseded(acts: list[Action]) -> None:
+    """Mark each action that a later one in the same app on the same target followed within the window."""
+    by: dict[tuple[str, tuple[str, ...]], list[Action]] = {}
+    for a in acts:
+        if a.target:
+            by.setdefault((a.app, tuple(a.target)), []).append(a)
+    for group in by.values():
+        group.sort(key=lambda a: a.started or datetime.min.replace(tzinfo=timezone.utc))
+        for a, b in zip(group, group[1:]):
+            if a.started and b.started and b.started - a.started <= SUPERSEDE_WINDOW:
+                a.superseded = True
 
 
 def _pct(xs: list[int], q: float) -> int:

@@ -61,3 +61,21 @@ def test_key_paints_are_not_listed_as_actions(tmp_path):
     acts = actions.read(p)
     assert acts[0].paint_ms == 3
     assert "key:j" not in actions.render(acts)
+
+
+def test_a_move_overtaken_by_the_next_nudge_is_no_problem(tmp_path):
+    """kairos keeps one pending copy per item, so in a run of nudges only the last is seen."""
+    p = tmp_path / "a.jsonl"
+    uid = ["e1@kairos"]
+    ev = []
+    for i, (t, seen) in enumerate([("10:00:00", False), ("10:00:05", True), ("10:05:00", False)]):
+        aid = f"m{i}"
+        ev += [{"ts": f"2026-12-12T{t}+00:00", "app": "kairos", "id": aid, "phase": "key", "what": "move", "target": uid},
+               {"ts": f"2026-12-12T{t}+00:00", "app": "kairos", "id": aid, "phase": "answer", "status": "applied", "ms": 600}]
+        if seen:
+            ev.append({"ts": f"2026-12-12T{t}+00:00", "app": "kairos", "id": aid, "phase": "seen", "ms": 900})
+    _write(p, ev)
+    a, b, c = actions.read(p)
+    assert a.superseded and a.problem is None
+    assert b.problem is None
+    assert not c.superseded and c.problem == "answered, not yet seen", "a lone unseen move is still a problem"

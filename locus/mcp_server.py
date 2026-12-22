@@ -973,6 +973,26 @@ def _register_learning(tool) -> None:
         with _conn() as c:
             return AC.dumps(c, days=max(7, min(371, days)))
 
+    from locus.heuris import next_up as NU
+
+    @tool(read_only=True)
+    def next_up(hours: int = 36) -> str:
+        """What is next on his calendar, for the phone's "Next block" widget: his own timed events
+        and work blocks (lectures included, the family's left out), soonest first, the one under
+        way first. A learning goal's block names its goal and topic. JSON {now, items: [{title,
+        start, end, kind: learning|block|event, goal, goal_title, topic}]}.
+
+        Args:
+            hours: how far ahead to look (at most 72).
+        """
+        from locus import kairos_http
+
+        with _conn() as c:
+            try:
+                return json.dumps(NU.next_up(kairos_http.call, c, hours=max(1, min(72, hours))))
+            except OSError as e:
+                return json.dumps({"error": f"kairos not reachable: {e}", "items": []})
+
 
 def _login_routes(mcp, provider) -> None:
     """The passphrase page the OAuth flow sends his browser to (locus/public_auth.py)."""

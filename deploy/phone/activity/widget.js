@@ -38,7 +38,7 @@ function view(ctx) {
   if (!d) return { today, level: () => 0, a30: null, week: null };
   const last = dayOf(d.today), first = last - d.lv.length + 1, gone = today - last;
   return { today, level: day => (day >= first && day <= last ? num(d.lv[day - first]) : 0),
-    a30: d.lv.slice(-30 + Math.max(0, gone)).filter(x => x > 0).length, week: today - (partsOf(today).weekday + 6) % 7 === last - (partsOf(last).weekday + 6) % 7 ? d.wk : null };
+    a30: d.lv.slice(-30 + Math.max(0, gone)).filter(x => x > 0).length, week: today - (partsOf(today).weekday + 6) % 7 === last - (partsOf(last).weekday + 6) % 7 ? d.dw : null };
 }
 
 // Weeks as columns from Monday, today's column last, days to come left blank.
@@ -54,26 +54,24 @@ const refresh = (s, now) => (s.tapUntil > now ? Button({ action: "refresh" }, Te
 const loadBtn = (s, now) => Button({ action: "refresh", maxWidth: "infinity" }, Text(s.tapUntil > now ? "Tap again" : "Load", { font: 15, weight: "semibold", color: GROUND, maxWidth: "infinity", height: 36, background: BLUE, clip: "capsule" }));
 const needLoad = s => !s.d && s.byTap;
 
-// This week, by kind: an icon and its count.
-// This week by kind: each icon with its count, lit where there was some.
-const legend = v => HStack({ spacing: 10, align: "center" }, KINDS.map(([k, icon, name]) => HStack({ spacing: 3, align: "center" },
-  Icon(icon, { font: 17, color: v.week && num(v.week[k]) ? BLUE : MUTED, label: name }), t(v.week ? short(num(v.week[k])) : "–", 13, "semibold", { monospacedDigit: true, minScale: 0.7 }))));
+// What the squares add up, in words.
+const legend = () => second("Learning · chats · code · mail · notes", 13, { minScale: 0.8, label: "Each square adds up learning, chats, code, mail sent and notes" });
 // No streak here: the Review widget has one (his word, 22 Dec). The count is of active days.
 const headline = v => (v.a30 == null ? "Activity" : count(v.a30, "active day"));
 const subline = v => (v.a30 == null ? "Across all of locus" : "Of the last 30, across locus");
 
 // One kind: its weekly totals over WEEKS weeks, and this week's count.
 function kindRow(ctx, k, icon, name, about, h, tall) {
-  const w = ctx.state.d?.kw?.[k] ?? [], n = ctx.state.d && view(ctx).week ? num(view(ctx).week[k]) : null;
+  const w = ctx.state.d?.kd?.[k] ?? [], n = ctx.state.d && view(ctx).week ? num(view(ctx).week[k]) : null;
   const weeks = tall ? WEEKS : 12, vals = Array.from({ length: weeks }, (_, i) => num(w[w.length - weeks + i]));
-  const chart = Chart({ type: "bar", data: vals.map((y, i) => ({ x: "w" + i, y })), color: BLUE, xAxis: false, yAxis: false, barRadius: 2, barWidth: 0.7, domain: [0, Math.max(1, ...vals)], height: tall ? 28 : h - 8, ...LEFT, label: about });
+  const chart = Chart({ type: "bar", data: vals.map((y, i) => ({ x: "w" + i, y })), color: BLUE, xAxis: false, yAxis: false, barRadius: 2, barWidth: 0.7, domain: [0, 7], height: tall ? 28 : h - 8, ...LEFT, label: about });
   const label = HStack({ spacing: 6, align: "center", width: tall ? undefined : 104 }, Icon(icon, { font: 17, color: BLUE }), t(name, 15, "regular", tall ? LEFT : { ...LEFT }));
-  const val = t(n == null ? "–" : short(n), 15, "semibold", { width: 44, frameAlign: "trailing", monospacedDigit: true });
+  const val = t(n == null ? "–" : count(n, "day"), 15, "semibold", { width: 60, frameAlign: "trailing", monospacedDigit: true });
   return tall ? VStack({ align: "leading", spacing: 4, height: h }, HStack({ spacing: 8, align: "center" }, label, val), chart)
     : HStack({ spacing: 8, align: "center", height: h }, label, chart, val);
 }
 const kinds = (ctx, h, tall, corner) => VStack({ spacing: 0, align: "leading" },
-  HStack({ height: corner ? 32 : 16, spacing: 8, align: "center" }, second(tall ? "Each week, last " + WEEKS : "Each week, last 12", 13, LEFT), second("This week", 13), corner || null),
+  HStack({ height: corner ? 32 : 16, spacing: 8, align: "center" }, second(tall ? "Days active each week, last " + WEEKS : "Days active each week, last 12", 13, LEFT), second("This week", 13), corner || null),
   Spacer({ minLength: 4 }), KINDS.map(([k, icon, name, about]) => kindRow(ctx, k, icon, name, about, h, tall)));
 const head = (ctx, v, corner = true) => HStack({ spacing: 8, align: "top", height: 40 }, VStack({ align: "leading", spacing: 0, lineGap: 0, ...LEFT },
   t(headline(v), 17, "semibold", { minScale: 0.8 }), second(subline(v), 15)), corner && !needLoad(ctx.state) ? HStack({ margin: { top: -6, trailing: -6 } }, refresh(ctx.state, ctx.now)) : null);
@@ -88,14 +86,14 @@ widget = {
     const a = r.data;
     if (!a || typeof a !== "object" || !Array.isArray(a.level) || !/^\d{4}-\d\d-\d\d$/.test(String(a.today))) throw new Error("locus sent no activity");
     const last = dayOf(a.today), wd = (partsOf(last).weekday + 6) % 7, n = a.level.length;
-    const kw = {};   // weekly totals per kind, Monday weeks, this week last
+    const kw = {};   // days active per kind in each Monday week, this week last (a count of days is one unit for every kind)
     for (const [k] of KINDS) {
       const arr = Array.isArray(a[k]) ? a[k] : [];
-      kw[k] = Array.from({ length: WEEKS }, (_, i) => { let sum = 0; const end = n - 1 - wd - (WEEKS - 1 - i) * 7; for (let j = end; j < end + 7 && j < n; j++) if (j >= 0) sum += num(arr[j]); return sum; });
+      kw[k] = Array.from({ length: WEEKS }, (_, i) => { let days = 0; const end = n - 1 - wd - (WEEKS - 1 - i) * 7; for (let j = end; j < end + 7 && j < n; j++) if (j >= 0 && num(arr[j]) > 0) days++; return days; });
     }
-    const wk = {};   // this week, from Monday: the last bar of each kind's chart
-    for (const [k] of KINDS) wk[k] = kw[k][WEEKS - 1];
-    ctx.state.d = { today: a.today, lv: a.level.map(x => Math.max(0, Math.min(4, Math.round(num(x))))), wk, kw };
+    const dw = {};   // this week, from Monday: the last bar of each kind's chart
+    for (const [k] of KINDS) dw[k] = kw[k][WEEKS - 1];
+    ctx.state.d = { today: a.today, lv: a.level.map(x => Math.max(0, Math.min(4, Math.round(num(x))))), dw, kd: kw };
     ctx.state.at = ctx.now;
   },
   timeline(ctx) { const out = midnights(ctx.now); if (ctx.state.tapUntil > ctx.now) out.push({ at: ctx.state.tapUntil, state: { tapUntil: 0 } }); return out.sort((a, b) => a.at - b.at); },
@@ -111,12 +109,12 @@ widget = {
     if (f === "medium") {
       const cell = 82 / 7, cols = Math.floor((ctx.width - 40) / cell);
       return VStack({ ...root, spacing: 8 }, grid(ctx, v, cols, cell),
-        HStack({ spacing: 8, align: "center", height: 32 }, needLoad(s) ? loadBtn(s, ctx.now) : [legend(v), Spacer({ minLength: 8 }), HStack({ margin: { trailing: -6 } }, refresh(s, ctx.now))]));
+        HStack({ spacing: 8, align: "center", height: 32 }, needLoad(s) ? loadBtn(s, ctx.now) : [legend(), Spacer({ minLength: 8 }), HStack({ margin: { trailing: -6 } }, refresh(s, ctx.now))]));
     }
     if (f === "extraWide") {
       const colW = (ctx.width - 40 - 32) / 2, cell = 24, cols = Math.floor(colW / cell);
       return HStack({ ...root, spacing: 32, align: "top" },
-        VStack({ spacing: 0, ...FULL }, head(ctx, v, false), Spacer({ minLength: 12 }), needLoad(s) ? loadBtn(s, ctx.now) : grid(ctx, v, cols, cell), Spacer({ minLength: 12 }), HStack({ height: 20, ...LEFT }, legend(v))),
+        VStack({ spacing: 0, ...FULL }, head(ctx, v, false), Spacer({ minLength: 12 }), needLoad(s) ? loadBtn(s, ctx.now) : grid(ctx, v, cols, cell), Spacer({ minLength: 12 }), HStack({ height: 20, ...LEFT }, legend())),
         VStack({ spacing: 0, ...FULL }, kinds(ctx, 54, true, needLoad(s) ? null : HStack({ margin: { top: -6, trailing: -6 } }, refresh(s, ctx.now)))));
     }
     const xl = f === "extraLarge", cell = 14, cols = Math.floor((ctx.width - 40) / cell);

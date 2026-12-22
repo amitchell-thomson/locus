@@ -20,7 +20,8 @@
   screen on `r` from Home with Anki-style statistics; on the phone a review page (Claude
   artifact) and an iPhone widget, both through the locus connector. 22 Dec: `rework` sends an
   unhelpful card back to a session to be reworded (every surface), and a second widget, "Locus
-  activity", draws a GitHub-style grid of what he did each day across locus (MCP `activity`).
+  activity", draws a GitHub-style grid of what he did each day across locus (MCP `activity`);
+  a third, "Next block", shows the block on now or next from kairos (MCP `next_up`).
 - kairos (1 Dec): `U` / `kairos unpin` / `kairos_unpin_blocks` hand a pinned block back to the
   scheduler at low risk; `respread` and `pace` print pinned blocks left out of order; `a` with a
   time places a pinned block; the index keeps 183 days back (was 14).
@@ -44,6 +45,9 @@
 - 2026-11-13: order C, P, L; the Project window goes.
 
 ## Next
+- Phone widgets he wants later (22 Dec): his open questions with their answers, once margin
+  questions are answered automatically (plan step 12); a reading line (ideas, questions and
+  answers from his reading notes).
 - Mail has not reached locus since 17 Dec: Mail.app is not running, keryx mirrors Mail's local
   store (newest message 17 Dec 16:57), and `keryx doctor` says "all good" because every count
   matches Mail. Part of the mail rework he wants later (lower priority, 22 Dec).

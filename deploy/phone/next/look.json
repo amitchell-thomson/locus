@@ -1,0 +1,11 @@
+{"level": 3, "use": "personal",
+ "core": "the next work block or learning session from kairos: its title, its goal (C++, interview prep), when it starts as a live countdown, or the time left if it is under way; what comes after",
+ "asked": "the next block from kairos with its topic and a countdown; consistent with the Review cards and Locus activity widgets (black ground, Locus blue #89B4FA)",
+ "theme": false, "build": "meeting",
+ "things": ["a time block", "a day planner strip", "a countdown", "a desk timer", "a timetable row", "a progress bar"],
+ "ideas": [
+  {"name": "Block on a strip", "body": "the hours ahead as a thin track, each block a blue bar on it; the next block's title over a live countdown", "holds": "countdown is the hero, the strip shows where it sits in the day", "detail": "no clock face", "own": false, "ground": "#121214 #232326 #89B4FA #FFFFFF, dark twin #121214", "type": "rounded", "rows": "time, title, goal in gray", "fit": 5, "calm": false},
+  {"name": "Timetable card", "body": "a card per block, time at left in a blue column", "holds": "rows of the next blocks", "detail": "no countdown graphic", "own": false, "ground": "#121214 #232326 #89B4FA", "type": "rounded", "rows": "time column and title", "fit": 4, "calm": false},
+  {"name": "Filling bar", "body": "one wide capsule that fills while the block runs", "holds": "share of the block done", "detail": "no later blocks", "own": false, "ground": "#121214 #89B4FA", "type": "rounded", "rows": "none", "fit": 3, "calm": false},
+  {"name": "Calm card", "body": "white card, ink title, one blue countdown", "holds": "title and countdown", "detail": "no strip", "own": false, "ground": "#FFFFFF #F2F2F4 #1E66F5, dark twin #121214", "type": "default", "rows": "time and title", "fit": 4, "calm": true}
+ ]}

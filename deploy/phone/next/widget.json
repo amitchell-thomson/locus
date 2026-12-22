@@ -1,0 +1,39 @@
+{
+ "skill": "f20da9d1.fb140054",
+ "harness": "1.1",
+ "name": "Next block",
+ "prompt": "The next work block or learning session from kairos (the locus connector), with its topic and a countdown, in the same black and Locus blue as the Review cards and Locus activity widgets: what is on now with the time left, or what is next and when, and what comes after.",
+ "look": {
+  "level": 3,
+  "style": "Block on a strip",
+  "idea": "What is on now or next, and when",
+  "hero": "The countdown or start time in blue, beside the block's title",
+  "archetype": "headline",
+  "palette": "black and Locus blue #89B4FA",
+  "type": "rounded"
+ },
+ "hosts": [],
+ "location": false,
+ "settings": [],
+ "connector": {
+  "name": "locus",
+  "tools": [
+   "next_up"
+  ],
+  "reads": [
+   "next_up"
+  ]
+ },
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 30
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 10
+  }
+ ]
+}

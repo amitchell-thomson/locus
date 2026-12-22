@@ -1,4 +1,4 @@
-# Review and activity on the phone (spec R, R4 to R6)
+# Locus on the phone: Review, activity, next block
 
 - `review/index.html`: the review page, a private Claude artifact ("Review",
   https://claude.ai/artifact/7eTME6TZkFxbjBdADv8B6a) with the `mcp` capability on the `locus`
@@ -15,3 +15,8 @@
   mail sent, notes), weeks as columns from Monday; large sizes add each kind's weekly bars.
 - Both Review surfaces send a card back to be reworded (`learning_review` action `rework`):
   the page's "Reword" with an optional note, the widget's pencil once the answer shows.
+- `next/`: the iPhone widget "Next block" (https://claude.ai/artifact/1BKcq2KYdBDTV5mrZNEQ8z,
+  slug 0170e949-a449-42e3-aa5d-391e91b0aea3): what is on now (time left, live) or next (its time,
+  or a live countdown within the hour), its goal for a learning block, the next 12 hours as a
+  strip; larger sizes list what comes after. Reads MCP `next_up` (read-only, kairosd's events,
+  the family's left out).

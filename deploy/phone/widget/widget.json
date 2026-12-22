@@ -1,15 +1,15 @@
 {
- "skill": "65e025cb.2fec573a",
+ "skill": "00a7b874.b60190b1",
  "harness": "1.1",
  "name": "Review cards",
- "prompt": "A locus learning widget for my phone (the locus connector): how many cards are left to learn today, and the next card to turn over and grade, since a widget cannot open the review page.",
+ "prompt": "A locus learning widget for my phone (the locus connector): how many cards are left to learn today, and the next card to turn over and grade, since a widget cannot open the review page. The question text shrinks so that it fits. Due and new show as bars along with their numbers, and the streak in a small box. When the cards are done, an Anki style grid shows the days reviewed and the cards due next. Once the answer shows, a button sends the card back to be reworded in a learning session, when it is unhelpful or confusing rather than wrong.",
  "look": {
   "level": 3,
   "style": "Done ring",
   "idea": "How many cards are left, and a ring of done",
   "hero": "Cards left today, in a ring that fills as they are done",
   "archetype": "ring",
-  "palette": "black and yellow",
+  "palette": "black and Locus blue #89B4FA",
   "type": "rounded"
  },
  "hosts": [],

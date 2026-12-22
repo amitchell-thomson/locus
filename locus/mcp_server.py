@@ -828,7 +828,8 @@ def _register_learning(tool) -> None:
         what the evidence shows on its track (solid, shaky, open questions, misconceptions,
         fading), which topics on the track have NO evidence (probe them in the starters, never
         assume them), the coding-practice profile for a coding goal (a review expects only what
-        is seen there), cards to re-teach (failed three times, or marked wrong in Review), and
+        is seen there), cards to re-teach (failed three times, or marked wrong in Review) or to
+        reword (sent back as unhelpful or confusing: rewrite with him, then `learning_review` edit), and
         his related history. No evidence means unknown.
 
         Args:
@@ -929,16 +930,19 @@ def _register_learning(tool) -> None:
                         note: str | None = None, prompt: str | None = None, answer: str | None = None) -> str:
         """Grade or change one Review card (spec R) as HE decided it, never on your own judgement:
         "1" again (back in today's queue), "2" hard, "3" good; "wrong" (the card's answer is wrong:
-        out of Review and into the next session's brief, with `note`); "suspend"; "edit" (new
-        `prompt` and/or `answer`); "undo" (the card's newest change). Returns JSON {ok, said,
-        card, again, due, changed}.
+        out of Review and into the next session's brief, with `note`); "rework" (the card is
+        unhelpful, badly worded or confusing, though maybe right: out of Review and into the next
+        session's brief to be reworded, with `note`); "suspend"; "edit" (new `prompt` and/or
+        `answer`; a card sent back as wrong or rework and rewritten returns to Review as a new
+        card); "undo" (the card's newest change). Returns JSON {ok, said, card, again, due,
+        changed}.
 
         Args:
             card: the card id.
-            action: 1, 2, 3, wrong, suspend, edit or undo.
+            action: 1, 2, 3, wrong, rework, suspend, edit or undo.
             seen: the card's `changed` from the queue: refused as "already graded" if it moved on.
             took_ms: how long he took on it.
-            note: wrong: what is wrong with it.
+            note: wrong or rework: what is wrong with it, or why it does not help.
             prompt: edit: the new prompt.
             answer: edit: the new answer.
         """
@@ -951,6 +955,22 @@ def _register_learning(tool) -> None:
             return json.dumps({"ok": True, "said": said, "card": card, "due": row[0] if row else None,
                                "again": bool(row and row[3] == "active" and row[1] == 0 and action.strip() == "1"),
                                "changed": row[2] if row else None})
+
+    from locus.heuris import activity as AC
+
+    @tool(read_only=True)
+    def activity(days: int = 365) -> str:
+        """What he did each day across everything locus records, for the activity widget: Review
+        grades and learning-session moments (learn), his chat turns (chat), commits (code), mail
+        he sent (mail), notes written (notes). JSON {start, today, days, level: 0..4 per day
+        (oldest first, GitHub's levels), one count array per category, week: each category over
+        the last 7 days, active_week, active_30, streak}.
+
+        Args:
+            days: how many days back, today included (at most 371).
+        """
+        with _conn() as c:
+            return AC.dumps(c, days=max(7, min(371, days)))
 
 
 def _login_routes(mcp, provider) -> None:

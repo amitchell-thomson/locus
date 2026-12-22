@@ -119,6 +119,25 @@ def test_wrong_suspend_and_edit_leave_the_queue_and_undo(conn):
     assert V.stats(conn, DAY)["total_reviews"] == 0
 
 
+def test_rework_sends_a_card_back_and_a_rewrite_returns_it_new(conn):
+    """R5 (22 Dec): "send some cards back for rewording or reworking ... because I think they are
+    unhelpful or poorly worded and confusing"."""
+    (cid,) = _cards(conn, "cpp-oxdaq", "python-data-model", 1)
+    V.grade(conn, cid, 3, now=_at(DAY))
+    assert "sent back to reword" in V.act(conn, cid, "rework", note="too vague")
+    assert V._image(conn, cid)["state"] == "rework"
+    assert cid not in {x.id for x in V.queue(conn, DAY + timedelta(days=5))["due"]}
+    line = next(x for x in R._cards_line(conn, "python-data-model", DAY) if f"card:{cid}" in x)
+    assert "reword it with him" in line and "too vague" in line
+    assert R.counts(conn, DAY)["flagged"] == 1
+    # rewritten in a session: a new card again, schedule cleared; undo puts the old one back
+    assert "back in Review as a new card" in V.edit(conn, cid, prompt="clearer prompt")
+    img = V._image(conn, cid)
+    assert (img["state"], img["reps"], img["due"], img["note"]) == ("new", 0, None, None)
+    V.undo(conn, cid)
+    assert V._image(conn, cid)["state"] == "rework"
+
+
 def test_act_parses_what_the_cli_and_the_tool_send(conn):
     (cid,) = _cards(conn, "cpp-oxdaq", "python-data-model", 1)
     assert "next in 1 day" in V.act(conn, cid, "3")
@@ -203,3 +222,6 @@ def test_the_mcp_tools_are_marked_for_the_phone_and_grade_through(tmp_path, monk
     assert r["ok"] and r["due"]
     again = call("learning_review", {"card": card["id"], "action": "2", "seen": card["changed"]})
     assert not again["ok"] and "already graded" in again["said"]
+    assert tools["activity"].annotations.readOnlyHint is True
+    a = call("activity", {"days": 30})
+    assert a["days"] == 30 and a["learn"][-1] >= 1 and a["level"][-1] >= 1

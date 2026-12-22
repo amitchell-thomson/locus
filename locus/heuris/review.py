@@ -19,7 +19,7 @@ not take the day. A card becomes `active` (and `introduced` that day) at its fir
 day he does not review introduces nothing and the backlog never piles up behind his back.
 
 **Every change is undoable.** Each grade writes a `card_reviews` row with the card's image before
-it (`before`, JSON) and the time he took (`took_ms`); "this is wrong", suspend and edit write a
+it (`before`, JSON) and the time he took (`took_ms`); "this is wrong", "reword this", suspend and edit write a
 row too, with grade 0, which the statistics leave out. `undo` restores the newest row's image
 exactly and deletes the row.
 
@@ -52,7 +52,9 @@ HEAT_DAYS = 365
 RETENTION_DAYS = 30
 RELEARN_GAP = 4           # cards shown before a failed one comes back (a hint to the screens)
 # What each grade-0 row records, in `card_reviews.kind`.
-ACTIONS = ("grade", "wrong", "suspend", "edit", "delete")
+ACTIONS = ("grade", "wrong", "rework", "suspend", "edit", "delete")
+# States a card is sent back in, out of Review until a session rewrites it (`edit` brings it back).
+SENT_BACK = ("wrong", "rework")
 
 
 class ReviewError(R.RecordError):
@@ -259,6 +261,17 @@ def mark_wrong(conn: sqlite3.Connection, cid: int, note: str | None = None, *, s
     return f"card:{cid} marked wrong: out of Review, and in the next session's brief to fix"
 
 
+def mark_rework(conn: sqlite3.Connection, cid: int, note: str | None = None, *, seen: str | None = None,
+                now: datetime | None = None) -> str:
+    """"Reword this" (his words, 22 Dec: "send some cards back for rewording or reworking, not just
+    because they are wrong but because I think they are unhelpful or poorly worded and
+    confusing"): the answer may be right, but the card does not help. Out of the queue like a
+    wrong card, and into the next session's brief (`_cards_line`) to be rewritten with him."""
+    _act(conn, cid, "rework", {"state": "rework", "note": (note or "").strip() or "sent back to reword in Review"},
+         seen, now)
+    return f"card:{cid} sent back to reword: out of Review, and in the next session's brief"
+
+
 def suspend(conn: sqlite3.Connection, cid: int, *, seen: str | None = None, now: datetime | None = None) -> str:
     _act(conn, cid, "suspend", {"state": "suspended"}, seen, now)
     return f"card:{cid} suspended"
@@ -266,11 +279,20 @@ def suspend(conn: sqlite3.Connection, cid: int, *, seen: str | None = None, now:
 
 def edit(conn: sqlite3.Connection, cid: int, prompt: str | None = None, answer: str | None = None, *,
          seen: str | None = None, now: datetime | None = None) -> str:
+    """A new prompt and/or answer. A card sent back (wrong or rework) and rewritten is a new card:
+    it goes back to `new` with its schedule cleared, so he learns the rewritten one from the start
+    (undo puts the old card back exactly)."""
     sets = {k: v.strip() for k, v in (("prompt", prompt), ("answer", answer)) if v and v.strip()}
     if not sets:
         raise ReviewError("an edit needs a new prompt or a new answer")
+    state = conn.execute("SELECT state FROM cards WHERE id=?", (cid,)).fetchone()
+    back = bool(state and state[0] in SENT_BACK)
+    fields = list(sets)
+    if back:
+        sets.update(state="new", introduced=None, due=None, interval_days=0, ease=EASE_START, reps=0, lapses=0,
+                    note=None)
     _act(conn, cid, "edit", sets, seen, now)
-    return f"card:{cid} edited ({', '.join(sets)})"
+    return f"card:{cid} edited ({', '.join(fields)})" + (": rewritten, back in Review as a new card" if back else "")
 
 
 def undo(conn: sqlite3.Connection, cid: int | None = None) -> str:
@@ -294,7 +316,7 @@ def undo(conn: sqlite3.Connection, cid: int | None = None) -> str:
 def act(conn: sqlite3.Connection, cid: int, action: str, *, grade_: int | None = None, note: str | None = None,
         prompt: str | None = None, answer: str | None = None, seen: str | None = None,
         took_ms: int | None = None) -> str:
-    """One entry for the CLI and the MCP tool: grade 1 2 3, wrong, suspend, edit, undo."""
+    """One entry for the CLI and the MCP tool: grade 1 2 3, wrong, rework, suspend, edit, undo."""
     a = (action or "").strip().lower()
     if a in ("1", "2", "3"):
         a, grade_ = "grade", int(a)
@@ -304,13 +326,15 @@ def act(conn: sqlite3.Connection, cid: int, action: str, *, grade_: int | None =
         return grade(conn, cid, int(grade_), seen=seen, took_ms=took_ms).line()
     if a == "wrong":
         return mark_wrong(conn, cid, note, seen=seen)
+    if a in ("rework", "reword"):
+        return mark_rework(conn, cid, note, seen=seen)
     if a == "suspend":
         return suspend(conn, cid, seen=seen)
     if a == "edit":
         return edit(conn, cid, prompt, answer, seen=seen)
     if a == "undo":
         return undo(conn, cid or None)
-    raise ReviewError(f"unknown action {action!r}: 1, 2, 3, wrong, suspend, edit or undo")
+    raise ReviewError(f"unknown action {action!r}: 1, 2, 3, wrong, rework, suspend, edit or undo")
 
 
 # --- the statistics --------------------------------------------------------------------------------

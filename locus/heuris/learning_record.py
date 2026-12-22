@@ -100,7 +100,7 @@ KINDS = ("explained-back", "cold", "hinted", "explained-to-him", "wrong", "quest
 SOLID = ("explained-back", "cold")
 SHAKY = ("hinted", "explained-to-him", "wrong", "confusion")
 CARD_MOMENTS = ("wrong", "hinted", "question", "confusion", "misconception", "first-meeting")
-CARD_STATES = ("new", "active", "suspended", "deleted", "wrong", "flagged")
+CARD_STATES = ("new", "active", "suspended", "deleted", "wrong", "rework", "flagged")
 ORIGINS = ("session", "build", "nightly")
 # Coding practice has a profile per language (L-D13), beside the curricula's own tracks.
 PRACTICE_TRACKS = ("coding-python", "coding-cpp")
@@ -386,10 +386,13 @@ def _cards_line(conn: sqlite3.Connection, track: str, today: date) -> list[str]:
     new = conn.execute("SELECT COUNT(*) FROM cards WHERE track=? AND state='new'", (track,)).fetchone()[0]
     back = conn.execute(
         "SELECT id, prompt, answer, state, lapses, note FROM cards WHERE track=? AND "
-        "(state IN ('flagged','wrong') OR (state='active' AND lapses>=?)) ORDER BY changed", (track, FLAG_LAPSES)).fetchall()
+        "(state IN ('flagged','wrong','rework') OR (state='active' AND lapses>=?)) ORDER BY changed",
+        (track, FLAG_LAPSES)).fetchall()
     out = [f"Cards on {track}: {due} due, {new} new waiting."]
     for cid, prompt, answer, state, lapses, note in back:
         why = ("its answer was marked wrong in Review: fix the card with him" if state == "wrong"
+               else "sent back from Review as unhelpful or confusing (the answer may be right): reword it "
+                    "with him, then `learning_review` edit with the new prompt and answer" if state == "rework"
                else f"failed {lapses} times in Review: re-teach it this session")
         out.append(f"  card:{cid} ({why}) Q: {prompt}  A: {answer}" + (f"  note: {note}" if note else ""))
     return out
@@ -476,7 +479,7 @@ def counts(conn: sqlite3.Connection, today: date | None = None) -> dict[str, int
     q = lambda sql, *a: conn.execute(sql, a).fetchone()[0]  # noqa: E731
     return {"due": q("SELECT COUNT(*) FROM cards WHERE state='active' AND due<=?", t),
             "new": q("SELECT COUNT(*) FROM cards WHERE state='new'"),
-            "flagged": q("SELECT COUNT(*) FROM cards WHERE state IN ('flagged','wrong') OR (state='active' AND lapses>=?)",
+            "flagged": q("SELECT COUNT(*) FROM cards WHERE state IN ('flagged','wrong','rework') OR (state='active' AND lapses>=?)",
                          FLAG_LAPSES),
             "observations": q("SELECT COUNT(*) FROM observations")}
 

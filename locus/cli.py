@@ -455,7 +455,7 @@ def cmd_learn(args) -> None:
 
 def cmd_review(args) -> None:
     """Review (spec R): `locus review` prints the queue and statistics (`--json` for the Review
-    screen, one ssh call); `locus review <card> <1|2|3|wrong|suspend|edit|undo>` acts on a card;
+    screen, one ssh call); `locus review <card> <1|2|3|wrong|rework|suspend|edit|undo>` acts on a card;
     `locus review undo` undoes the newest change; `locus review due` is the glance."""
     import json as _json
     from contextlib import closing
@@ -487,6 +487,25 @@ def cmd_review(args) -> None:
                         seen=args.seen, took_ms=args.ms))
         except (V.ReviewError, ValueError) as e:
             raise SystemExit(str(e))
+
+
+def cmd_activity(args) -> None:
+    """`locus activity`: each day's activity level and this week's counts (`--json`: the whole
+    payload the MCP `activity` tool returns)."""
+    from contextlib import closing
+
+    from locus.heuris import activity as AC
+    from locus.heuris import db as hdb
+
+    with closing(hdb.connect()) as conn:
+        if args.json:
+            print(AC.dumps(conn, days=args.days))
+            return
+        a = AC.activity(conn, days=args.days)
+    marks = " .:*#"
+    print("".join(marks[x] for x in a["level"][-70:]))
+    print("last 7 days: " + ", ".join(f"{c} {n}" for c, n in a["week"].items())
+          + f"; active {a['active_week']}/7, {a['active_30']}/30; streak {a['streak']}")
 
 
 def cmd_restore_ledger(args) -> None:
@@ -1848,15 +1867,20 @@ def main(argv=None) -> None:
 
     prv = sub.add_parser("review", help="spec R: the card queue, grades and statistics")
     prv.add_argument("card", nargs="?", help="a card id (or `due`, or `undo` for the newest change)")
-    prv.add_argument("action", nargs="?", help="1 again, 2 hard, 3 good, wrong, suspend, edit, undo")
+    prv.add_argument("action", nargs="?", help="1 again, 2 hard, 3 good, wrong, rework, suspend, edit, undo")
     prv.add_argument("--seen", help="the card's `changed` as the queue showed it: refused if it moved on")
     prv.add_argument("--ms", type=int, help="how long the card took, in milliseconds")
-    prv.add_argument("--note", help="wrong: what is wrong with it")
+    prv.add_argument("--note", help="wrong or rework: what is wrong with it, or why it does not help")
     prv.add_argument("--prompt", help="edit: the new prompt")
     prv.add_argument("--answer", help="edit: the new answer")
     prv.add_argument("--limit", type=int, default=30)
     prv.add_argument("--json", action="store_true")
     prv.set_defaults(func=cmd_review)
+
+    pac = sub.add_parser("activity", help="spec R, R6: what he did each day across locus (the activity widget)")
+    pac.add_argument("--days", type=int, default=365)
+    pac.add_argument("--json", action="store_true")
+    pac.set_defaults(func=cmd_activity)
 
     prl = sub.add_parser("restore-ledger", help="add a snapshot's facts and learning state back into heuris.db")
     prl.add_argument("snapshot", help="a snapshot directory or its name")

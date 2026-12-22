@@ -1,0 +1,39 @@
+{
+ "skill": "00a7b874.f8b09ae3",
+ "harness": "1.1",
+ "name": "Locus activity",
+ "prompt": "A medium widget like GitHub's activity graph, but across everything locus records (the locus connector): one square a day, shaded by how much I did across learning, chats, code, mail I sent and notes, in a neat consistent look that sits above the Review cards widget.",
+ "look": {
+  "level": 3,
+  "style": "Blue day grid",
+  "idea": "How active each day was, across all of locus",
+  "hero": "A grid of days, weeks as columns, shaded in Locus blue",
+  "archetype": "dots",
+  "palette": "black and Locus blue #89B4FA",
+  "type": "rounded"
+ },
+ "hosts": [],
+ "location": false,
+ "settings": [],
+ "connector": {
+  "name": "locus",
+  "tools": [
+   "activity"
+  ],
+  "reads": [
+   "activity"
+  ]
+ },
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 60
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 1440
+  }
+ ]
+}

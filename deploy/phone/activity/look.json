@@ -1,0 +1,11 @@
+{"level": 3, "use": "personal",
+ "core": "one square per day for months, shaded by how much he did across all of locus (learning, chats, code, mail, notes); the streak; this week's count per kind",
+ "asked": "like the medium GitHub activity widget, but across everything locus records, learning etc; neat, consistent, nice looking; sits above the Review cards widget (black ground, Locus blue #89B4FA)",
+ "theme": false, "build": "pushups",
+ "things": ["a day square", "a wall calendar", "a tally", "a logbook page", "a streak flame", "a week column"],
+ "ideas": [
+  {"name": "Blue day grid", "body": "weeks as columns, 7 rounded squares each, Locus blue at 4 strengths on black", "holds": "each square a day's level; a ring on today; a foot line with the streak and this week's kinds", "detail": "no month labels in medium", "own": false, "ground": "#121214 #232326 #89B4FA #FFFFFF, dark twin #121214", "type": "rounded", "rows": "none", "fit": 5, "calm": false},
+  {"name": "Five-lane log", "body": "five thin rows of squares, one per kind, the same blue", "holds": "each lane a kind's days", "detail": "no total level", "own": false, "ground": "#121214 #232326 #89B4FA", "type": "rounded", "rows": "lanes", "fit": 3, "calm": false},
+  {"name": "Week bars", "body": "26 stacked bars, one per week, split by kind", "holds": "bar height the week's activity", "detail": "no single days", "own": false, "ground": "#121214 #89B4FA #F5C2E7", "type": "rounded", "rows": "none", "fit": 3, "calm": false},
+  {"name": "Calm card", "body": "white card, ink grid in gray, one blue for today and the streak", "holds": "grid of days, the streak number", "detail": "no breakdown", "own": false, "ground": "#FFFFFF #F2F2F4 #1E66F5, dark twin #121214", "type": "default", "rows": "none", "fit": 4, "calm": true}
+ ]}

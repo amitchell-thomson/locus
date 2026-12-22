@@ -87,8 +87,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--rule);outline-offse
       <button id="g2" data-g="2">Hard<small id="i2"></small></button>
       <button id="g3" data-g="3">Good<small id="i3"></small></button>
     </div>
-    <form id="wrongbox" hidden><input id="wrongnote" placeholder="What is wrong with it?" aria-label="What is wrong with the card"><button>Mark wrong</button></form>
-    <div class="tools"><button id="undo" disabled>Undo</button><button id="wrong">This is wrong</button><button id="susp">Suspend</button></div>
+    <form id="wrongbox" hidden><input id="wrongnote" placeholder="What is wrong with it?" aria-label="What is wrong with the card"><button id="wrongsend">Mark wrong</button></form>
+    <div class="tools"><button id="undo" disabled>Undo</button><button id="wrong">This is wrong</button><button id="rework">Reword</button><button id="susp">Suspend</button></div>
     <div id="status" role="status"></div>
   </section>
   <section id="sv" class="stats" hidden>
@@ -141,7 +141,7 @@ function show() {
   const c = queue[0];
   const has = !!c;
   $("card").hidden = !has; $("empty").hidden = has; $("reveal").hidden = !has; $("grades").hidden = true;
-  $("wrong").disabled = $("susp").disabled = !has;
+  $("wrong").disabled = $("rework").disabled = $("susp").disabled = !has;
   if (!has) {
     $("emptybig").textContent = "All done";
     const tom = stats?.forecast?.[1];
@@ -208,7 +208,7 @@ async function drop(action, extra) {
   try {
     await act(c, action, extra);
     queue.shift(); last = {card: c}; $("undo").disabled = false;
-    say(action === "wrong" ? "Marked wrong: it goes back to a session." : "Suspended."); show();
+    say(action === "wrong" ? "Marked wrong: it goes back to a session." : action === "rework" ? "Sent back to reword in a session." : "Suspended."); show();
   } catch (e) { say("Not saved: " + e.message); }
 }
 
@@ -255,8 +255,11 @@ $("reveal").addEventListener("click", reveal);
 for (const g of [1, 2, 3]) $("g" + g).addEventListener("click", () => grade(g));
 $("undo").addEventListener("click", undo);
 $("susp").addEventListener("click", () => drop("suspend"));
-$("wrong").addEventListener("click", () => { $("wrongbox").hidden = false; $("wrongnote").focus(); });
-$("wrongbox").addEventListener("submit", e => { e.preventDefault(); drop("wrong", {note: $("wrongnote").value}); $("wrongnote").value = ""; });
+let boxFor = "wrong";
+const openBox = (kind, hint, label) => { boxFor = kind; $("wrongnote").placeholder = hint; $("wrongnote").setAttribute("aria-label", hint); $("wrongsend").textContent = label; $("wrongbox").hidden = false; $("wrongnote").focus(); };
+$("wrong").addEventListener("click", () => openBox("wrong", "What is wrong with it?", "Mark wrong"));
+$("rework").addEventListener("click", () => openBox("rework", "What makes it unhelpful? (optional)", "Send back"));
+$("wrongbox").addEventListener("submit", e => { e.preventDefault(); drop(boxFor, {note: $("wrongnote").value}); $("wrongnote").value = ""; });
 addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT") return;
   if (e.key === " ") { e.preventDefault(); reveal(); }

@@ -1,6 +1,6 @@
 # locus: where it stands
 
-**As of:** 2026-12-21 · **State:** live
+**As of:** 2026-12-22 · **State:** live
 
 ## Now
 - Mail, calendar, tasks, chats, repos, library, syllabi and his notes in one index (heuris),
@@ -18,7 +18,9 @@
   Learning/oxdaq chats (L11) built 22 to 25 Nov.
 - **Review (spec R, 21 Dec):** SM-2, 20 new a day, undoable grades (`locus review`); the Review
   screen on `r` from Home with Anki-style statistics; on the phone a review page (Claude
-  artifact) and an iPhone widget, both through the locus connector. ~100 cards, first reviews now.
+  artifact) and an iPhone widget, both through the locus connector. 22 Dec: `rework` sends an
+  unhelpful card back to a session to be reworded (every surface), and a second widget, "Locus
+  activity", draws a GitHub-style grid of what he did each day across locus (MCP `activity`).
 - kairos (1 Dec): `U` / `kairos unpin` / `kairos_unpin_blocks` hand a pinned block back to the
   scheduler at low risk; `respread` and `pace` print pinned blocks left out of order; `a` with a
   time places a pinned block; the index keeps 183 days back (was 14).
@@ -42,6 +44,8 @@
 - 2026-11-13: order C, P, L; the Project window goes.
 
 ## Next
+- Mail stopped reaching locus on 17 Dec (keryx's mirror on the laptop has nothing newer) and the
+  repos push has stood at 2,970 commits since 22 Dec morning: find out why (sources that stopped).
 - Spec T's checks: a day of `locus actions --problems`, three cleanup runs, a week of
   time read against his memory.
 - **The plan: `docs/plan/next-plan.md` (3 Dec, agreed).** Phase 1 (spec T) built; next is phase 2,

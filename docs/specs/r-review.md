@@ -83,7 +83,24 @@ Moments beyond cards (step 11), answers to margin questions (12), the count on t
   and stats in a browser; the widget (`Review cards`) passes the widget checker. Widgets cannot
   open claude.ai pages, so medium and larger sizes review in the widget itself (his yes, 21 Dec).
 
+- 2026-12-22, at his word the same day ("I do want to also be able to send some cards back for
+  rewording or reworking, not just because they are wrong but because I think they are unhelpful
+  or poorly worded and confusing. This should be a locus tool and a putton on the widget. I also
+  want a nice widget medium size that is like the medium github widget showing activity ...
+  bundled in together with activity across all of what locus records learning etc"):
+  - R5 (fdbd38a, 6a9cd1c): `rework`, a card sent back to a session to be reworded (state
+    `rework`, in the brief with his note; `edit` of a card sent back returns it as new, undo puts
+    it back); `locus review <card> rework`, `learning_review` action `rework`, `f` in the Review
+    screen, "Reword" on the page, a pencil on the widget once the answer shows.
+  - R6 (fdbd38a): `locus/heuris/activity.py`, `locus activity`, MCP `activity` (read-only); the
+    widget "Locus activity" (deploy/phone/activity) passes the widget checker.
+
 ## Report
+
+22 Dec: the activity counts show mail sent as 0 since 17 Dec because keryx's mirror on the laptop
+holds no message newer than 17 Dec (keryx.db, newest message 17 Dec 14:00 UTC), and the repos push
+has reported 2,970 commits unchanged for about 14 hours although commits were made. Both are
+sources that stopped feeding, not quiet days; not fixed here.
 
 Open: his first real session (the check that `card_reviews` grows from each surface), placing
 the widget on the phone, and allowing the page's and the widget's use of the locus connector.

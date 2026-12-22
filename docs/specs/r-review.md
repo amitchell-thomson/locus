@@ -97,10 +97,13 @@ Moments beyond cards (step 11), answers to margin questions (12), the count on t
 
 ## Report
 
-22 Dec: the activity counts show mail sent as 0 since 17 Dec because keryx's mirror on the laptop
-holds no message newer than 17 Dec (keryx.db, newest message 17 Dec 14:00 UTC), and the repos push
-has reported 2,970 commits unchanged for about 14 hours although commits were made. Both are
-sources that stopped feeding, not quiet days; not fixed here.
+22 Dec: the activity counts showed mail sent as 0 since 17 Dec. Mail.app is not running and keryx
+mirrors its local store (newest message 17 Dec 16:57), so no mail has arrived since; part of the
+mail rework he wants later. The commits were not stuck (none had been made that day), but the two
+oxdaq-core worktrees counted each of its commits three times (2,970 items, 2,880 distinct): fixed in
+`repos_push.git_repos`. Chats arrive within about 45 minutes (push every 30, index every 15). At
+his word the same day, the activity widget shows no streak (the Review widget has one): active
+days of the last 30 in large, and this week's count per kind under the grid in medium.
 
 Open: his first real session (the check that `card_reviews` grows from each surface), placing
 the widget on the phone, and allowing the page's and the widget's use of the locus connector.

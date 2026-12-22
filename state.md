@@ -44,8 +44,9 @@
 - 2026-11-13: order C, P, L; the Project window goes.
 
 ## Next
-- Mail stopped reaching locus on 17 Dec (keryx's mirror on the laptop has nothing newer) and the
-  repos push has stood at 2,970 commits since 22 Dec morning: find out why (sources that stopped).
+- Mail has not reached locus since 17 Dec: Mail.app is not running, keryx mirrors Mail's local
+  store (newest message 17 Dec 16:57), and `keryx doctor` says "all good" because every count
+  matches Mail. Part of the mail rework he wants later (lower priority, 22 Dec).
 - Spec T's checks: a day of `locus actions --problems`, three cleanup runs, a week of
   time read against his memory.
 - **The plan: `docs/plan/next-plan.md` (3 Dec, agreed).** Phase 1 (spec T) built; next is phase 2,

@@ -35,10 +35,10 @@ const read = async (ctx, tool, input) => { const s = ctx.state; if (s.byTap && !
 // What the grid and the words need, by today as the iPhone sees it (a new day starts empty).
 function view(ctx) {
   const d = ctx.state.d, today = dayOf(ctx.now, ctx.timeZone);
-  if (!d) return { today, level: () => 0, streak: null, a30: null, week: null };
+  if (!d) return { today, level: () => 0, a30: null, week: null };
   const last = dayOf(d.today), first = last - d.lv.length + 1, gone = today - last;
   return { today, level: day => (day >= first && day <= last ? num(d.lv[day - first]) : 0),
-    streak: gone <= 1 ? num(d.st) : 0, a30: d.lv.slice(-30 + Math.max(0, gone)).filter(x => x > 0).length, week: today - (partsOf(today).weekday + 6) % 7 === last - (partsOf(last).weekday + 6) % 7 ? d.wk : null };
+    a30: d.lv.slice(-30 + Math.max(0, gone)).filter(x => x > 0).length, week: today - (partsOf(today).weekday + 6) % 7 === last - (partsOf(last).weekday + 6) % 7 ? d.wk : null };
 }
 
 // Weeks as columns from Monday, today's column last, days to come left blank.
@@ -55,11 +55,12 @@ const loadBtn = (s, now) => Button({ action: "refresh", maxWidth: "infinity" }, 
 const needLoad = s => !s.d && s.byTap;
 
 // This week, by kind: an icon and its count.
-// The kinds the squares add up, lit where there was some this week.
-const legend = v => HStack({ spacing: 6, align: "center" }, KINDS.map(([k, icon, name]) => Icon(icon, { font: 17, color: v.week && num(v.week[k]) ? BLUE : MUTED, label: name })));
-const streakWord = v => (v.streak == null ? "Activity" : v.streak ? v.streak + "-day streak" : "Quiet today");
-const headline = v => (v.streak == null ? "Activity" : v.streak ? count(v.streak, "day") + " in a row" : "Quiet today");
-const subline = v => (v.a30 == null ? "Across all of locus" : v.a30 + " of the last 30 days");
+// This week by kind: each icon with its count, lit where there was some.
+const legend = v => HStack({ spacing: 10, align: "center" }, KINDS.map(([k, icon, name]) => HStack({ spacing: 3, align: "center" },
+  Icon(icon, { font: 17, color: v.week && num(v.week[k]) ? BLUE : MUTED, label: name }), t(v.week ? short(num(v.week[k])) : "–", 13, "semibold", { monospacedDigit: true, minScale: 0.7 }))));
+// No streak here: the Review widget has one (his word, 22 Dec). The count is of active days.
+const headline = v => (v.a30 == null ? "Activity" : count(v.a30, "active day"));
+const subline = v => (v.a30 == null ? "Across all of locus" : "Of the last 30, across locus");
 
 // One kind: its weekly totals over WEEKS weeks, and this week's count.
 function kindRow(ctx, k, icon, name, about, h, tall) {
@@ -94,7 +95,7 @@ widget = {
     }
     const wk = {};   // this week, from Monday: the last bar of each kind's chart
     for (const [k] of KINDS) wk[k] = kw[k][WEEKS - 1];
-    ctx.state.d = { today: a.today, lv: a.level.map(x => Math.max(0, Math.min(4, Math.round(num(x))))), st: num(a.streak), wk, kw };
+    ctx.state.d = { today: a.today, lv: a.level.map(x => Math.max(0, Math.min(4, Math.round(num(x))))), wk, kw };
     ctx.state.at = ctx.now;
   },
   timeline(ctx) { const out = midnights(ctx.now); if (ctx.state.tapUntil > ctx.now) out.push({ at: ctx.state.tapUntil, state: { tapUntil: 0 } }); return out.sort((a, b) => a.at - b.at); },
@@ -103,15 +104,14 @@ widget = {
     const s = ctx.state, f = ctx.family, v = view(ctx);
     if (f === "small") {
       return VStack({ ...root, spacing: 8 },
-        HStack({ spacing: 4, align: "top", height: 28 }, HStack({ spacing: 4, align: "center", ...LEFT, label: "Days in a row with activity" },
-          Icon("fire", { font: 17, style: "fill", color: v.streak ? BLUE : MUTED }), t(v.streak == null ? "–" : count(v.streak, "day"), 17, "bold", { minScale: 0.8 })),
+        HStack({ spacing: 4, align: "top", height: 28 }, t("Activity", 17, "semibold", LEFT),
           needLoad(s) || s.tapUntil > ctx.now ? null : HStack({ margin: { top: -4, trailing: -4 } }, refresh(s, ctx.now))),
         needLoad(s) || s.tapUntil > ctx.now ? VStack({ ...FULL }, Spacer(), loadBtn(s, ctx.now)) : VStack({ ...FULL, frameAlign: "bottomLeading" }, grid(ctx, v, 10, 11)));
     }
     if (f === "medium") {
       const cell = 82 / 7, cols = Math.floor((ctx.width - 40) / cell);
       return VStack({ ...root, spacing: 8 }, grid(ctx, v, cols, cell),
-        HStack({ spacing: 8, align: "center", height: 32 }, needLoad(s) ? loadBtn(s, ctx.now) : [t(streakWord(v), 15, "semibold", { minScale: 0.8 }), Spacer({ minLength: 8 }), legend(v), HStack({ margin: { trailing: -6 } }, refresh(s, ctx.now))]));
+        HStack({ spacing: 8, align: "center", height: 32 }, needLoad(s) ? loadBtn(s, ctx.now) : [legend(v), Spacer({ minLength: 8 }), HStack({ margin: { trailing: -6 } }, refresh(s, ctx.now))]));
     }
     if (f === "extraWide") {
       const colW = (ctx.width - 40 - 32) / 2, cell = 24, cols = Math.floor(colW / cell);
@@ -125,11 +125,11 @@ widget = {
   },
   extraWide: ctx => widget.render(ctx),
   lockScreen: {
-    circular: ctx => { const v = view(ctx); return VStack({ spacing: 0 }, Icon("fire", { font: 17, style: "fill", label: "Activity streak" }), Text(v.streak == null ? "–" : String(v.streak), { font: 20, weight: "bold", lineLimit: 1, minScale: 0.6 })); },
+    circular: ctx => { const v = view(ctx); return Gauge({ value: v.a30 ?? 0, min: 0, max: 30, valueLabel: v.a30 == null ? "–" : String(v.a30), label: "Days", style: "circularCapacity" }); },
     rectangular: ctx => { const v = view(ctx); return VStack({ align: "leading", spacing: 0, maxWidth: "infinity", frameAlign: "leading" },
       Text("Activity", { font: 15, weight: "semibold", lineLimit: 1 }),
-      Text(v.streak == null ? "Across all of locus" : count(v.streak, "day") + " in a row", { font: 15, lineLimit: 1, minScale: 0.6 }),
-      Text(v.a30 == null ? "" : v.a30 + " of the last 30 days", { font: 15, lineLimit: 1, minScale: 0.6, color: "secondary" })); },
-    inline: ctx => { const v = view(ctx); return Text(v.streak == null ? "Locus activity" : v.streak + "-day activity streak"); },
+      Text(v.a30 == null ? "Across all of locus" : count(v.a30, "active day"), { font: 15, lineLimit: 1, minScale: 0.6 }),
+      Text(v.a30 == null ? "" : "of the last 30", { font: 15, lineLimit: 1, minScale: 0.6, color: "secondary" })); },
+    inline: ctx => { const v = view(ctx); return Text(v.a30 == null ? "Locus activity" : v.a30 + " of 30 days active"); },
   },
 };

@@ -91,7 +91,22 @@ def docs(root: Path) -> list[Path]:
     return sorted(out)
 
 
+def _common_dir(repo: Path) -> str:
+    """The repository a checkout belongs to: a worktree shares its main checkout's."""
+    try:
+        out = subprocess.run(["git", "-C", str(repo), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                             capture_output=True, text=True, timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        out = ""
+    return out or str(repo.resolve())
+
+
 def git_repos(root: Path) -> list[Path]:
+    """Each git repository under `root` once. A worktree (`git worktree add`, as oqts's
+    oxdaq-core-state and oxdaq-core-hft-venue-redesign are of oxdaq-core) shares its repository's
+    history, and `git log --all` in each gave every commit three times (22 Dec: 2,970 commit items,
+    2,880 distinct), which tripled that work in the activity widget. Only the first checkout of a
+    repository is read."""
     found = [root] if (root / ".git").exists() else []
     for child in sorted(root.iterdir()) if root.is_dir() else []:
         if child.is_dir() and child.name not in SKIP_DIRS:
@@ -99,7 +114,14 @@ def git_repos(root: Path) -> list[Path]:
                 found.append(child)
             else:
                 found += [g for g in sorted(child.iterdir()) if g.is_dir() and (g / ".git").exists()] if not child.name.startswith(".") else []
-    return found
+    seen: set[str] = set()
+    out = []
+    for g in found:
+        common = _common_dir(g)
+        if common not in seen:
+            seen.add(common)
+            out.append(g)
+    return out
 
 
 def commits(repo: Path) -> list[dict]:

@@ -964,7 +964,8 @@ def _register_learning(tool) -> None:
         grades and learning-session moments (learn), his chat turns (chat), commits (code), mail
         he sent (mail), notes written (notes). JSON {start, today, days, level: 0..4 per day
         (oldest first, GitHub's levels), one count array per category, week: each category over
-        the last 7 days, active_week, active_30, streak}.
+        the last 7 days, active_week, active_30, streak, this_week: Monday to today as cards
+        reviewed, chats, commits, mails sent and notes}.
 
         Args:
             days: how many days back, today included (at most 371).

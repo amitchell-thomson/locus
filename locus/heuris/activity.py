@@ -79,6 +79,39 @@ def _rows(conn: sqlite3.Connection, since: str) -> dict[str, list[tuple[str, str
     return out
 
 
+def this_week(conn: sqlite3.Connection, today: date) -> dict[str, int]:
+    """Monday to today in things he would count himself, one per kind: cards reviewed, chats
+    (sessions he wrote in, not messages), commits (distinct, so a worktree never doubles one),
+    mails sent, notes. The phone widget puts each beside its icon (22 Dec: "84 whats, 74 whats?")."""
+    monday = today - timedelta(days=today.weekday())
+    since = (monday - timedelta(days=1)).isoformat()
+    inside = lambda at: (d := _day(at)) is not None and monday <= d <= today  # noqa: E731
+    out = {"cards": 0, "chats": 0, "commits": 0, "mails": 0, "notes": 0}
+    if _has(conn, "card_reviews"):
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(card_reviews)")}
+        kind = "AND kind='grade'" if "kind" in cols else ""
+        out["cards"] = sum(1 for (a,) in conn.execute(
+            f"SELECT at FROM card_reviews WHERE grade > 0 {kind} AND at >= ?", (since,)) if inside(a))
+    if _has(conn, "items"):
+        sessions, shas, docs = set(), set(), set()
+        q = ("SELECT at, kind, json_extract(meta,'$.role'), json_extract(meta,'$.session'), json_extract(meta,'$.sha'), "
+             "json_extract(meta,'$.why'), json_extract(meta,'$.doc'), ref FROM items "
+             "WHERE kind IN ('chat','commit','mail','note') AND at >= ?")
+        for at, kind, role, session, sha, why, doc, ref in conn.execute(q, (since,)):
+            if not inside(at):
+                continue
+            if kind == "chat" and role == "you":
+                sessions.add(session or ref)
+            elif kind == "commit":
+                shas.add(sha or ref)
+            elif kind == "mail" and why == "you sent it":
+                out["mails"] += 1
+            elif kind == "note":
+                docs.add(doc or ref)
+        out.update(chats=len(sessions), commits=len(shas), notes=len(docs))
+    return out
+
+
 def _busy(counts: list[int]) -> float:
     active = sorted(n for n in counts if n > 0)
     if not active:
@@ -88,7 +121,8 @@ def _busy(counts: list[int]) -> float:
 
 def activity(conn: sqlite3.Connection, today: date | None = None, days: int = DAYS) -> dict:
     """{start, today, days, level: [0..4 per day, oldest first], <category>: [count per day],
-    week: {category: count over the last 7 days}, active_week, active_30, streak, busy}."""
+    week: {category: count over the last 7 days}, active_week, active_30, streak, busy,
+    this_week: Monday to today in his own units (`this_week`)}."""
     today = today or date.today()
     start = today - timedelta(days=days - 1)
     since = (start - timedelta(days=1)).isoformat()   # a day's margin for time zones; binned below
@@ -120,7 +154,7 @@ def activity(conn: sqlite3.Connection, today: date | None = None, days: int = DA
     return {"start": start.isoformat(), "today": today.isoformat(), "days": days, "level": level, **per,
             "week": {c: sum(per[c][-7:]) for c in CATEGORIES},
             "active_week": sum(1 for x in level[-7:] if x), "active_30": sum(1 for x in level[-30:] if x),
-            "streak": streak, "busy": busy}
+            "streak": streak, "busy": busy, "this_week": this_week(conn, today)}
 
 
 def dumps(conn: sqlite3.Connection, days: int = DAYS) -> str:

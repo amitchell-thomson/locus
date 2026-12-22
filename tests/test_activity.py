@@ -30,7 +30,7 @@ def test_only_what_he_did_counts_and_levels_follow_each_categorys_busy_day(tmp_p
         for back, turns in ((0, 40), (1, 3), (3, 0)):
             for _ in range(turns):
                 n += 1
-                _item(c, n, "chat", _at(DAY - timedelta(days=back)), {"role": "you"})
+                _item(c, n, "chat", _at(DAY - timedelta(days=back)), {"role": "you", "session": f"s{back}"})
         for _ in range(50):                              # Claude's turns are not his activity
             n += 1
             _item(c, n, "chat", _at(DAY), {"role": "claude"})
@@ -55,4 +55,8 @@ def test_only_what_he_did_counts_and_levels_follow_each_categorys_busy_day(tmp_p
     assert a["level"][-1] > a["level"][-4] >= 1 and a["level"][-3] == 0
     assert a["week"]["chat"] == 43 and a["active_week"] == 3
     assert a["streak"] == 2
+    # Tue 22 Dec: Monday and Tuesday count, in his own units
+    w = a["this_week"]
+    assert w["chats"] == 2                               # Monday's session and Tuesday's
+    assert w["cards"] == 1 and w["mails"] == 0 and w["notes"] == 1 and w["commits"] == 0
     json.loads(A.dumps(c, days=30))

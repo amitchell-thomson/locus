@@ -1,8 +1,8 @@
 {
- "skill": "00a7b874.6a01b334",
+ "skill": "00a7b874.1947f8b3",
  "harness": "1.1",
  "name": "Locus activity",
- "prompt": "A medium widget like GitHub's activity graph, but across everything locus records (the locus connector): one square a day, shaded by how much I did across learning, chats, code, mail I sent and notes, in a neat consistent look that sits above the Review cards widget. No streak: the Review cards widget already has one.",
+ "prompt": "A medium widget like GitHub's activity graph, but across everything locus records (the locus connector): one square a day, shaded by how much I did across learning, chats, code, mail I sent and notes, in a neat consistent look that sits above the Review cards widget. No streak: the Review cards widget already has one. Under the grid in medium, each kind's icon with this week's count in its own unit: cards reviewed, chats, commits, mails sent, notes.",
  "look": {
   "level": 3,
   "style": "Blue day grid",

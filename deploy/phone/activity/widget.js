@@ -6,6 +6,8 @@ const LEFT = { maxWidth: "infinity", frameAlign: "leading" };
 const GROUND = "#121214", INK = "#FFFFFF", GRAY = "#FFFFFFB3", MUTED = "#FFFFFF8C", BLUE = "#89B4FA";
 const SPAN = 182, WEEKS = 26;   // days loaded; weeks in the charts of each kind
 const KINDS = [["learn", "graduation-cap", "Learning", "Learning, each week"], ["chat", "chat-circle", "Chats", "Chats, each week"], ["code", "code", "Code", "Commits, each week"], ["mail", "envelope-simple", "Mail sent", "Mail sent, each week"], ["notes", "note-pencil", "Notes", "Notes, each week"]];
+// Medium's numbers: this week (Monday on) in the unit each icon names.
+const UNITS = [["cards", "graduation-cap", "Cards reviewed this week"], ["chats", "chat-circle", "Chats this week"], ["commits", "code", "Commits this week"], ["mails", "envelope-simple", "Mails sent this week"], ["notes", "note-pencil", "Notes this week"]];
 const SHADE = [0, 0.3, 0.55, 0.8, 1];
 
 // from start.js, as they are
@@ -35,10 +37,11 @@ const read = async (ctx, tool, input) => { const s = ctx.state; if (s.byTap && !
 // What the grid and the words need, by today as the iPhone sees it (a new day starts empty).
 function view(ctx) {
   const d = ctx.state.d, today = dayOf(ctx.now, ctx.timeZone);
-  if (!d) return { today, level: () => 0, a30: null, week: null };
+  if (!d) return { today, level: () => 0, a30: null, week: null, tw: null };
   const last = dayOf(d.today), first = last - d.lv.length + 1, gone = today - last;
   return { today, level: day => (day >= first && day <= last ? num(d.lv[day - first]) : 0),
-    a30: d.lv.slice(-30 + Math.max(0, gone)).filter(x => x > 0).length, week: today - (partsOf(today).weekday + 6) % 7 === last - (partsOf(last).weekday + 6) % 7 ? d.dw : null };
+    a30: d.lv.slice(-30 + Math.max(0, gone)).filter(x => x > 0).length, week: today - (partsOf(today).weekday + 6) % 7 === last - (partsOf(last).weekday + 6) % 7 ? d.dw : null,
+    tw: today - (partsOf(today).weekday + 6) % 7 === last - (partsOf(last).weekday + 6) % 7 ? d.tw ?? null : null };
 }
 
 // Weeks as columns from Monday, today's column last, days to come left blank.
@@ -54,8 +57,9 @@ const refresh = (s, now) => (s.tapUntil > now ? Button({ action: "refresh" }, Te
 const loadBtn = (s, now) => Button({ action: "refresh", maxWidth: "infinity" }, Text(s.tapUntil > now ? "Tap again" : "Load", { font: 15, weight: "semibold", color: GROUND, maxWidth: "infinity", height: 36, background: BLUE, clip: "capsule" }));
 const needLoad = s => !s.d && s.byTap;
 
-// What the squares add up, in words.
-const legend = () => second("Learning · chats · code · mail · notes", 13, { minScale: 0.8, label: "Each square adds up learning, chats, code, mail sent and notes" });
+// This week by kind: each icon with its count in its own unit, lit where there was some.
+const legend = v => HStack({ spacing: 10, align: "center" }, UNITS.map(([k, icon, about]) => HStack({ spacing: 3, align: "center", label: about },
+  Icon(icon, { font: 17, color: v.tw && num(v.tw[k]) ? BLUE : MUTED }), t(v.tw ? short(num(v.tw[k])) : "–", 13, "semibold", { monospacedDigit: true, minScale: 0.7 }))));
 // No streak here: the Review widget has one (his word, 22 Dec). The count is of active days.
 const headline = v => (v.a30 == null ? "Activity" : count(v.a30, "active day"));
 const subline = v => (v.a30 == null ? "Across all of locus" : "Of the last 30, across locus");
@@ -93,7 +97,7 @@ widget = {
     }
     const dw = {};   // this week, from Monday: the last bar of each kind's chart
     for (const [k] of KINDS) dw[k] = kw[k][WEEKS - 1];
-    ctx.state.d = { today: a.today, lv: a.level.map(x => Math.max(0, Math.min(4, Math.round(num(x))))), dw, kd: kw };
+    ctx.state.d = { today: a.today, lv: a.level.map(x => Math.max(0, Math.min(4, Math.round(num(x))))), dw, kd: kw, tw: Object.fromEntries(UNITS.map(([k]) => [k, num(a.this_week?.[k])])) };
     ctx.state.at = ctx.now;
   },
   timeline(ctx) { const out = midnights(ctx.now); if (ctx.state.tapUntil > ctx.now) out.push({ at: ctx.state.tapUntil, state: { tapUntil: 0 } }); return out.sort((a, b) => a.at - b.at); },
@@ -109,12 +113,12 @@ widget = {
     if (f === "medium") {
       const cell = 82 / 7, cols = Math.floor((ctx.width - 40) / cell);
       return VStack({ ...root, spacing: 8 }, grid(ctx, v, cols, cell),
-        HStack({ spacing: 8, align: "center", height: 32 }, needLoad(s) ? loadBtn(s, ctx.now) : [legend(), Spacer({ minLength: 8 }), HStack({ margin: { trailing: -6 } }, refresh(s, ctx.now))]));
+        HStack({ spacing: 8, align: "center", height: 32 }, needLoad(s) ? loadBtn(s, ctx.now) : [legend(v), Spacer({ minLength: 8 }), HStack({ margin: { trailing: -6 } }, refresh(s, ctx.now))]));
     }
     if (f === "extraWide") {
       const colW = (ctx.width - 40 - 32) / 2, cell = 24, cols = Math.floor(colW / cell);
       return HStack({ ...root, spacing: 32, align: "top" },
-        VStack({ spacing: 0, ...FULL }, head(ctx, v, false), Spacer({ minLength: 12 }), needLoad(s) ? loadBtn(s, ctx.now) : grid(ctx, v, cols, cell), Spacer({ minLength: 12 }), HStack({ height: 20, ...LEFT }, legend())),
+        VStack({ spacing: 0, ...FULL }, head(ctx, v, false), Spacer({ minLength: 12 }), needLoad(s) ? loadBtn(s, ctx.now) : grid(ctx, v, cols, cell), Spacer({ minLength: 12 }), HStack({ height: 20, ...LEFT }, legend(v))),
         VStack({ spacing: 0, ...FULL }, kinds(ctx, 54, true, needLoad(s) ? null : HStack({ margin: { top: -6, trailing: -6 } }, refresh(s, ctx.now)))));
     }
     const xl = f === "extraLarge", cell = 14, cols = Math.floor((ctx.width - 40) / cell);

@@ -188,10 +188,12 @@ pub enum Job {
         seen: String,
         ms: u64,
     },
+    /// `w` (wrong) or `f` (rework: unhelpful or confusing, to be reworded in a session).
     Wrong {
         card: u64,
         note: String,
         seen: String,
+        rework: bool,
     },
     Suspend {
         card: u64,
@@ -239,8 +241,14 @@ impl Job {
                 a.extend([card.to_string(), grade.to_string(), "--ms".into(), ms.to_string()]);
                 seen(&mut a, s);
             }
-            Job::Wrong { card, note, seen: s } => {
-                a.extend([card.to_string(), "wrong".into()]);
+            Job::Wrong {
+                card,
+                note,
+                seen: s,
+                rework,
+            } => {
+                let what = if *rework { "rework" } else { "wrong" };
+                a.extend([card.to_string(), what.into()]);
                 if !note.trim().is_empty() {
                     a.extend(["--note".into(), note.trim().to_string()]);
                 }
@@ -332,8 +340,8 @@ pub struct Done {
 /// The one-line input a key opened.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
-    /// `w`: what is wrong with the card.
-    Wrong(String),
+    /// `w`: what is wrong with the card (false); `f`: why it should be reworded (true).
+    Wrong(bool, String),
     /// `e`: the prompt (false) or the answer (true), being rewritten.
     Edit(bool, String),
 }
@@ -514,7 +522,7 @@ impl Review {
         })
     }
 
-    pub fn wrong(&mut self, note: String) -> Option<String> {
+    pub fn wrong(&mut self, note: String, rework: bool) -> Option<String> {
         let card = self.take_front()?;
         self.done.push(Done {
             card: card.clone(),
@@ -524,8 +532,13 @@ impl Review {
             card: card.id,
             note,
             seen: card.changed,
+            rework,
         });
-        n.or(Some("marked wrong: it goes back to a session to fix · u undoes".into()))
+        n.or(Some(if rework {
+            "sent back to reword: a session rewrites it with you · u undoes".into()
+        } else {
+            "marked wrong: it goes back to a session to fix · u undoes".into()
+        }))
     }
 
     pub fn suspend(&mut self) -> Option<String> {
@@ -626,8 +639,16 @@ mod tests {
             card: 7,
             note: " bad ".into(),
             seen: String::new(),
+            rework: false,
         };
         assert_eq!(w.args(), ["review", "7", "wrong", "--note", "bad"]);
+        let f = Job::Wrong {
+            card: 7,
+            note: String::new(),
+            seen: "t".into(),
+            rework: true,
+        };
+        assert_eq!(f.args(), ["review", "7", "rework", "--seen", "t"]);
         assert_eq!(Job::Undo { card: 7 }.args(), ["review", "7", "undo"]);
         assert_eq!(Job::Fetch.args(), ["review", "--json"]);
     }

@@ -25,6 +25,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("␣ ⏎", "show the answer; then good"),
     ("1 2 3", "again, hard, good"),
     ("w", "the card is wrong (a note, then back to a session)"),
+    ("f", "reword: unhelpful or confusing (a note, then back to a session)"),
     ("s", "suspend the card"),
 ];
 
@@ -39,18 +40,18 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
             KeyCode::Enter => {
                 let done = r.input.take();
                 app.note = match done {
-                    Some(Input::Wrong(note)) => r.wrong(note),
+                    Some(Input::Wrong(rework, note)) => r.wrong(note, rework),
                     Some(Input::Edit(answer, text)) => r.edit(answer, text),
                     None => None,
                 };
             }
             KeyCode::Backspace => match input {
-                Input::Wrong(s) | Input::Edit(_, s) => {
+                Input::Wrong(_, s) | Input::Edit(_, s) => {
                     s.pop();
                 }
             },
             KeyCode::Char(ch) if !k.modifiers.contains(KeyModifiers::CONTROL) => match input {
-                Input::Wrong(s) | Input::Edit(_, s) => s.push(ch),
+                Input::Wrong(_, s) | Input::Edit(_, s) => s.push(ch),
             },
             _ => {}
         }
@@ -69,7 +70,7 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
             true
         }
         _ if r.current().is_none() => match k.code {
-            KeyCode::Char(' ' | '1' | '2' | '3' | 'w' | 's' | 'e') | KeyCode::Enter => {
+            KeyCode::Char(' ' | '1' | '2' | '3' | 'w' | 'f' | 's' | 'e') | KeyCode::Enter => {
                 app.note = Some("no card in front: done for today".into());
                 true
             }
@@ -92,7 +93,11 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
             true
         }
         KeyCode::Char('w') => {
-            r.input = Some(Input::Wrong(String::new()));
+            r.input = Some(Input::Wrong(false, String::new()));
+            true
+        }
+        KeyCode::Char('f') => {
+            r.input = Some(Input::Wrong(true, String::new()));
             true
         }
         KeyCode::Char('s') => {
@@ -236,7 +241,8 @@ fn card_foot(card: &Card, app: &App, w: u16) -> Vec<Line<'static>> {
     let mut out = vec![rule("", "", None, false, w)];
     if let Some(input) = &r.input {
         let (label, text) = match input {
-            Input::Wrong(s) => ("what is wrong: ", s.clone()),
+            Input::Wrong(false, s) => ("what is wrong: ", s.clone()),
+            Input::Wrong(true, s) => ("why reword it: ", s.clone()),
             Input::Edit(true, s) => ("answer: ", s.clone()),
             Input::Edit(false, s) => ("prompt: ", s.clone()),
         };
@@ -263,7 +269,7 @@ fn card_foot(card: &Card, app: &App, w: u16) -> Vec<Line<'static>> {
         out.push(Line::from(
             [
                 vec![Span::raw("  ")],
-                locus_theme::hints(&[("w", "wrong"), ("s", "suspend"), ("e", "edit"), ("u", "undo")]).spans,
+                locus_theme::hints(&[("w", "wrong"), ("f", "reword"), ("s", "suspend"), ("u", "undo")]).spans,
             ]
             .concat(),
         ));
@@ -282,7 +288,7 @@ fn card_foot(card: &Card, app: &App, w: u16) -> Vec<Line<'static>> {
     out.push(Line::from(
         [
             vec![Span::raw("  ")],
-            locus_theme::hints(&[("w", "wrong"), ("s", "suspend"), ("e", "edit"), ("u", "undo")]).spans,
+            locus_theme::hints(&[("w", "wrong"), ("f", "reword"), ("s", "suspend"), ("u", "undo")]).spans,
         ]
         .concat(),
     ));

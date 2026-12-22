@@ -1,6 +1,6 @@
 //! Spec R, R3: the Review screen. Grades leave for the server with the card's `seen` token and
 //! the time taken; a failed card comes back a few cards later; a refusal drops the card and says
-//! why; `u` puts the last card back; `w` sends a note. The server is a stand-in (`SERVER_FAKE`).
+//! why; `u` puts the last card back; `w` and `f` send a note. The server is a stand-in (`SERVER_FAKE`).
 
 #![allow(clippy::unwrap_used)]
 
@@ -102,6 +102,24 @@ fn a_review_session() {
         "{got:?}"
     );
     assert!(a.review.queue.iter().all(|c| c.id != third.id));
+
+    // f: send it back to be reworded (unhelpful or confusing), with a note; Esc first cancels.
+    let reword = a.review.current().unwrap().clone();
+    press(&mut a, 'f');
+    a.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert_eq!(a.review.current().unwrap().id, reword.id);
+    press(&mut a, 'f');
+    for ch in "too vague".chars() {
+        press(&mut a, ch);
+    }
+    a.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let got = asked();
+    assert!(
+        got[0].starts_with(&format!("review {} rework --note too vague", reword.id)),
+        "{got:?}"
+    );
+    assert!(a.review.queue.iter().all(|c| c.id != reword.id));
+    assert!(a.note.as_deref().unwrap().contains("reword"), "{:?}", a.note);
 
     // e: the prompt rewritten in place.
     let fourth = a.review.current().unwrap().clone();

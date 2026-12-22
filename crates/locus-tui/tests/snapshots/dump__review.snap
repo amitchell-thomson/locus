@@ -37,6 +37,6 @@ expression: "dump::render(&a, 95, 38).unwrap()"
 │                                                                                             │
 │──────────────────────────────────────────────                                               │
 │  ␣ show the answer                                                                          │
-│  w wrong · s suspend · e edit · u undo                                                      │
+│  w wrong · f reword · s suspend · u undo                                                    │
 ╰─────────────────────────────────────────────────────────────────────────────────────────────╯
  ⏎ open · l log · / ask · i chat · ? keys

@@ -33,3 +33,12 @@ the digest follows it unless he orders otherwise.
 ## What would make this wrong
 If L shows that the syllabus and topic structure is what the digest should draw from first, the
 digest's spec should wait for L's data rather than duplicate it.
+
+## Amendment, 23 Dec 2026
+
+His words: "instead of it pasting a chapter to read, I just have a short brief that I read and
+make notes on, with explore research and interesting ideas from papers/ research etc ... with
+then a direct to a real book ... I do much prefer reading books in order" (fact:633). The digest
+is a 20 to 30 minute brief of research, ideas and answers to his questions, ending with the next
+chapter of a book from his shelf (reading lists such as Jump's, and his library), read as one
+whole PDF in order. It is the grade 1 target of phase 3 (fact:631). Spec A builds it.

@@ -36,6 +36,7 @@
   twice. Deployed (its checks still wait on real use).
 
 ## Decided
+- 2026-12-23: phase 3 is judged first by reading on the reMarkable; the brief plus books in order (fact:631, 633).
 - 2026-12-21: Review comes ahead of phase 2, with a phone widget and a TUI screen (fact:622, spec R).
 - 2026-12-03: the next plan (ADR-013, `docs/plan/next-plan.md`); docs tidied (old engine's plans in `docs/archive/`).
 - 2026-11-18: one locus MCP for everything; Out of Bits is `out-of-bits`, grown from the G-Research AI/ML track.
@@ -53,8 +54,9 @@
   matches Mail. Part of the mail rework he wants later (lower priority, 22 Dec).
 - Spec T's checks: a day of `locus actions --problems`, three cleanup runs, a week of
   time read against his memory.
-- **The plan: `docs/plan/next-plan.md` (3 Dec, agreed).** Phase 1 (spec T) built; next is phase 2,
-  spec U (the kosmos/locus split, design rounds with him), then A.
+- **Spec A (`docs/specs/a-alive.md`) written 23 Dec for his approval:** phase 3 reordered around
+  reading: a nightly brief and his books in order on the reMarkable, margin questions answered
+  again, answers and ideas in Review, a Tonight's read widget. Spec U (phase 2) after or beside it.
 - Learning L10 (the record) and L11 (the nightly pass) built 22 to 25 Nov; L12 Review folds into
   plan step 13.
 

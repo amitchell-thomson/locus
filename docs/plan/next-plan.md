@@ -87,6 +87,12 @@ Still open from step 3: a shortfall shown on the task itself.
 
 ## Phase 3: alive, one loop for everything he writes or asks (spec A)
 
+**Reordered 23 Dec around reading (spec A, `docs/specs/a-alive.md`; fact:631, 633).** The phase
+is judged first by whether he reads and notes on the reMarkable most evenings: a 20 to 30 minute
+brief, and the next chapter of a book he reads through in order. Spec A builds, in order: the
+reading shelf, step 12, the reading part of step 11, step 17 (the brief), notes on the brief, a
+"Tonight's read" widget, and the measure. Steps 14 to 16 follow in a spec of their own.
+
 - [ ] **11. Moments from every source.** The learning record grows beyond goals: a margin note,
   a margin question, a lecture or speaker note, a question in any chat, a mistake in a session,
   each one moment with his words, its source pointer and a kind (question, objection, idea,

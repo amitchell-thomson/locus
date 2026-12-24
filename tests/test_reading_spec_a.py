@@ -472,3 +472,12 @@ def test_claudes_own_part_is_kept_labelled_and_apart_from_the_sources():
     assert got["answer"] == "" and got["own"] == "My own view." and "quote not in S1" in got["why_sources"]
     nothing = json.dumps({"answerable": False, "answer": "", "sources": [], "why_not": "no", "own": ""})
     assert M.verify(nothing, ev) == (None, "not answerable from these: no")
+
+
+def test_project_repos_and_model_prose_are_not_evidence():
+    """24 Dec, live: a locus sample script was cited as the source of an answer."""
+    from locus.heuris.tools import Hit
+
+    assert set(M.EVIDENCE_KINDS) == {"source", "note", "syllabus"}
+    assert M._evidence_ok(Hit("src:490#s79", "source", "", "APM", "t", meta={"category": "paper"}))
+    assert not M._evidence_ok(Hit("src:217#s165", "source", "", "locus", "t", meta={"category": "project"}))

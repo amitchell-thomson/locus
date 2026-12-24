@@ -58,7 +58,15 @@ INTENT_MODEL = "haiku-5.5"
 ANSWER_MODEL = "sonnet-5.5"
 # Kinds an answer may stand on: his library, his own notes, what his chats and repos say. Not
 # mail or attachments (untrusted text, §2.7), not events, tasks or facts (no explanation in them).
-EVIDENCE_KINDS = ("source", "note", "record", "chat", "doc", "syllabus")
+# Literature and his own words only (24 Dec, live): chats, records and repo docs are mostly model
+# prose, and a project repo's code once "answered" what a factor covariance estimator is by
+# quoting a locus sample script. Claude's labelled part (A-D9) now says what these do not.
+EVIDENCE_KINDS = ("source", "note", "syllabus")
+NOT_EVIDENCE_CATEGORIES = ("project",)
+
+
+def _evidence_ok(h) -> bool:
+    return not h.ref.startswith("record:mail") and (h.meta or {}).get("category") not in NOT_EVIDENCE_CATEGORIES
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS answers (
@@ -245,7 +253,7 @@ def evidence_for(conn: sqlite3.Connection, question: str, context: str, *, embed
     # that would cite the question (24 Dec, src:638), so a passage holding the question is out.
     qn = _norm_q(question)
     hits = [h for kind in EVIDENCE_KINDS for h in T.heuris_candidates(conn, query, qvec, kind=kind, k=20)
-            if not h.ref.startswith("record:mail") and qn not in _norm_q(h.text)]
+            if _evidence_ok(h) and qn not in _norm_q(h.text)]
     out: list[Evidence] = []
     if hits:
         best: dict[str, T.Hit] = {}

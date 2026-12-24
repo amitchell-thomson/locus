@@ -57,7 +57,7 @@ habit that the flashcards already made.
   17 Oct** (newest `intent_at`) and **the answering pass was deleted in cleanup C2**
   (ebf4e4f, with the old engine's CLI). Of the 77 questions, 1 was ever attempted. This is plan
   step 12: "margin questions answered again".
-- **The books.** Jump's reading list: Laxman Manivannan (Jump Trading) on 2 Nov, a list one of
+- **The books.** Jump's reading list: a mail from Jump Trading on 2 Nov, a list one of
   their QTs recommends: *Expected Returns*, *Inside the Black Box*, *Advanced Portfolio
   Management*, *Elements of Quantitative Investing*, *Elements of Statistical Learning*
   [record:mail:personal/12672]. Only *Advanced Portfolio Management* is in the library

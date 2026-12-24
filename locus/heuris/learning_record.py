@@ -461,6 +461,17 @@ def brief(conn: sqlite3.Connection, goal: str, topic: int | str | None = None, *
     total = conn.execute("SELECT COUNT(*) FROM cards WHERE state='active' AND due<=?", (today.isoformat(),)).fetchone()[0]
     lines.append(f"All goals: {total} card(s) due.")
 
+    # Spec A (A-D6): what he said is Still unclear from his reading, for a session to develop if
+    # it bears on this topic. His words and the line he wrote them beside; never as fact.
+    from locus.heuris import margin as MG
+
+    unclear = MG.still_unclear(conn)
+    if unclear:
+        lines.append("\n## Still unclear from his reading (develop if it bears on this session)")
+        for a in unclear:
+            lines.append(f"  answer {a['id']}: \"{a['question']}\" beside \"{(a['line'] or '')[:140]}\" "
+                         f"({a['doc']}, p. {a['page']})" + (f"; he said: {a['his_note']}" if a["his_note"] else ""))
+
     if history is not None:
         try:
             h = history(title)

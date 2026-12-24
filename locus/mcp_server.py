@@ -993,6 +993,94 @@ def _register_learning(tool) -> None:
             except OSError as e:
                 return json.dumps({"error": f"kairos not reachable: {e}", "items": []})
 
+    from locus.heuris import margin as MG
+    from locus.heuris import reading as RD
+    from locus.heuris import reading_brief as RB
+    from locus.heuris import shelf as SH
+
+    @tool(read_only=True)
+    def answers(state: str = "open", limit: int = 20) -> str:
+        """Answers to the questions he wrote in his margins (books, papers, briefs, lecture notes),
+        for the phone's Answers widget and the locus window: each with his question, the line it
+        was written beside, the document and page, the answer, and the passages it rests on
+        (verified: every source quoted was found in the passage it names). `open` answers wait for
+        his Understood or Still unclear (`answer_mark`). JSON {counts: {open, understood, unclear,
+        parked, pending}, answers: [{id, question, line, doc, page, state, answer, sources: [{ref,
+        title, kind, quote}], depth, asked_at, answered_at, reason, his_note}]}.
+
+        Args:
+            state: open (default), understood, unclear, parked, pending, or all.
+            limit: how many (at most 40).
+        """
+        with _conn() as c:
+            return json.dumps(MG.listing(c, state, limit=max(1, min(40, limit))), ensure_ascii=False)
+
+    @tool(read_only=False)
+    def answer_mark(answer_id: int, action: str, note: str | None = None) -> str:
+        """His verdict on an answer to one of his margin questions. `understood` closes it;
+        `unclear` (Still unclear) asks for a deeper answer on the next hourly run, and puts it in
+        the next learning session's brief to develop. Only when he says so.
+
+        Args:
+            answer_id: the answer's id, from `answers`.
+            action: understood or unclear (reopen puts a closed one back).
+            note: with unclear, what is still unclear, in his words (optional).
+        """
+        with _conn() as c:
+            try:
+                return MG.mark(c, int(answer_id), action, note=note)
+            except MG.AnswerError as e:
+                return f"Refused: {e}"
+
+    @tool(read_only=True)
+    def reading_shelf() -> str:
+        """His reading shelf: the books he reads through in order as whole PDFs on the reMarkable
+        (Reading/In-Progress), the ones next (Jump's list and those he adds), finished and set
+        aside; where he is in each (page and chapter, from the tablet), and the line the evening
+        brief ends with. Locus never sends a piece of a book, and never fetches one he does not
+        own. JSON {current, next_line, books: [{id, title, author, source, state, in_library,
+        on_tablet, page, pages, chapter, next_chapter, where}]}."""
+        with _conn() as c:
+            lib, raw = RD.library()
+            try:
+                return SH.dumps(c, lib=lib, raw_store=raw)
+            finally:
+                lib.close()
+
+    @tool(read_only=False)
+    def reading_shelf_set(action: str, book: str | None = None, title: str | None = None,
+                          author: str | None = None, state: str | None = None, rank: int | None = None,
+                          page: int | None = None, note: str | None = None) -> str:
+        """Change his shelf, when he asks: add a book (title, author), set a book's state (next,
+        reading, finished, aside), its rank among the next ones (lower first), the page he is on
+        (from then on his page wins over the tablet's), or a note.
+
+        Args:
+            action: add, state, rank, page or note.
+            book: the book's id or part of its title (not for add).
+            title, author: for add.
+            state, rank, page, note: for those actions.
+        """
+        with _conn() as c:
+            try:
+                return SH.set_(c, action, book, title=title, author=author, state=state, rank=rank,
+                               page=page, note=note)
+            except SH.ShelfError as e:
+                return f"Refused: {e}"
+
+    @tool(read_only=True)
+    def tonight() -> str:
+        """Tonight's read, for the phone's widget: the latest evening brief (its day, its parts:
+        answers, research, a connection, his ideas offered again, the book), where he is in his
+        book and the line to pick up from, and how many answers wait for him. JSON {brief: {day,
+        today, title, parts, book_line, device, pages} | null, book, next_line, answers_open}."""
+        with _conn() as c:
+            lib, raw = RD.library()
+            try:
+                return json.dumps(RB.tonight(c, lib=lib, raw_store=raw), ensure_ascii=False)
+            finally:
+                lib.close()
+
 
 def _login_routes(mcp, provider) -> None:
     """The passphrase page the OAuth flow sends his browser to (locus/public_auth.py)."""

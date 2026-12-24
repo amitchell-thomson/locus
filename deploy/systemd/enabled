@@ -17,5 +17,7 @@ locus-heuris.timer
 locus-heuris-derive.timer
 # The Canvas pull (spec P, P2): every mapped course's files into data/canvas/, every 30 minutes.
 locus-canvas.timer
+# Reading (spec A): the shelf, margin answers and the evening brief, hourly at :20.
+locus-reading.timer
 # The public listener (H1.10): claude.ai and the phone, OAuth with a passphrase, via Funnel.
 locus-public.service

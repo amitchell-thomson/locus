@@ -1,0 +1,16 @@
+[Unit]
+Description=Reading (spec A): the shelf from the tablet, margin questions answered, the evening brief
+Documentation=file:///home/alec/server-projects/locus/docs/specs/a-alive.md
+After=network-online.target
+Wants=network-online.target
+OnFailure=locus-failure@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/alec/server-projects/locus
+Environment=PATH=/home/alec/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Collects answered batches and submits what is due (paced by the credit guard); after 15:00
+# local, once a day, writes the evening brief and sends it to Reading/Digest on the tablet.
+ExecStart=/home/alec/.local/bin/uv run locus reading tick
+TimeoutStartSec=1800
+Nice=10

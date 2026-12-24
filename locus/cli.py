@@ -489,6 +489,82 @@ def cmd_review(args) -> None:
             raise SystemExit(str(e))
 
 
+def cmd_reading(args) -> None:
+    """Spec A: `locus reading tick` (hourly: shelf, margins, the evening brief); `shelf` (and
+    `shelf set`); `answers` and `answer <id> understood|unclear`; `brief` (write one now;
+    `--dry` prints it unsent); `tonight`. `--json` on the reads is what the TUI and MCP get."""
+    import json as _json
+    from contextlib import closing
+    from datetime import date as _date
+
+    from locus.heuris import db as hdb
+    from locus.heuris import margin as M
+    from locus.heuris import reading as RD
+    from locus.heuris import reading_brief as B
+    from locus.heuris import shelf as S
+
+    with closing(hdb.connect()) as conn:
+        try:
+            if args.what == "tick":
+                print(_json.dumps(RD.tick(conn, brief=not args.no_brief, force_brief=args.force,
+                                          submit=not args.no_submit), default=str, indent=1))
+            elif args.what == "shelf":
+                lib, raw = RD.library()
+                if args.rest and args.rest[0] == "set":
+                    r = args.rest[1:]
+                    if not r:
+                        raise SystemExit("shelf set add|state|rank|page|note ...")
+                    print(S.set_(conn, r[0], r[1] if len(r) > 1 and r[0] != "add" else None,
+                                 title=args.title or (r[1] if r[0] == "add" and len(r) > 1 else None),
+                                 author=args.author, state=r[2] if r[0] == "state" and len(r) > 2 else None,
+                                 rank=int(r[2]) if r[0] == "rank" and len(r) > 2 else None,
+                                 page=int(r[2]) if r[0] == "page" and len(r) > 2 else None, note=args.note))
+                    return
+                if args.sync:
+                    print(RD.sync_shelf(conn, lib, raw))
+                e = S.export(conn, lib=lib, raw_store=raw)
+                if args.json:
+                    print(_json.dumps(e, ensure_ascii=False))
+                    return
+                for b in e["books"]:
+                    print(f"{b['id']:>3} {b['state']:<8} {b['title']}" + (f" ({b['author']})" if b["author"] else "")
+                          + f": {b['where']}" + ("" if b["in_library"] else " [not in your library]"))
+                if e["next_line"]:
+                    print(e["next_line"])
+            elif args.what == "answers":
+                e = M.listing(conn, args.state, limit=args.limit)
+                if args.json:
+                    print(_json.dumps(e, ensure_ascii=False))
+                    return
+                print(" · ".join(f"{k} {v}" for k, v in e["counts"].items()))
+                for a in e["answers"]:
+                    print(f"\n#{a['id']} [{a['state']}] {a['question']}  ({a['doc']}, p. {a['page']})")
+                    if a["answer"]:
+                        print("   " + a["answer"])
+                        for src in a["sources"]:
+                            print(f"   - {src['title']} [{src['ref']}]")
+                    elif a["reason"]:
+                        print(f"   parked: {a['reason']}")
+            elif args.what == "answer":
+                if len(args.rest) < 2:
+                    raise SystemExit("answer <id> understood|unclear [--note ...]")
+                print(M.mark(conn, int(args.rest[0].lstrip("#")), " ".join(args.rest[1:]), note=args.note))
+            elif args.what == "retry-parked":
+                print(f"{M.retry_parked(conn)} parked questions will be tried again")
+            elif args.what == "brief":
+                lib, raw = RD.library()
+                b = B.make(conn, lib, today=_date.today(), raw_store=raw, send=not args.dry, gate_conn=lib)
+                print(b.latex if args.dry else _json.dumps({"parts": b.parts, "sources": b.sources,
+                                                            "dropped": b.dropped, "book": b.book_line}, indent=1))
+            elif args.what == "tonight":
+                lib, raw = RD.library()
+                print(_json.dumps(B.tonight(conn, lib=lib, raw_store=raw), ensure_ascii=False))
+            else:
+                raise SystemExit("reading tick|shelf|answers|answer|retry-parked|brief|tonight")
+        except (S.ShelfError, M.AnswerError) as e:
+            raise SystemExit(str(e))
+
+
 def cmd_activity(args) -> None:
     """`locus activity`: each day's activity level and this week's counts (`--json`: the whole
     payload the MCP `activity` tool returns)."""
@@ -1876,6 +1952,22 @@ def main(argv=None) -> None:
     prv.add_argument("--limit", type=int, default=30)
     prv.add_argument("--json", action="store_true")
     prv.set_defaults(func=cmd_review)
+
+    prd = sub.add_parser("reading", help="spec A: the reading shelf, margin answers and the evening brief")
+    prd.add_argument("what", help="tick, shelf, answers, answer, retry-parked, brief or tonight")
+    prd.add_argument("rest", nargs="*", help="shelf set ... / answer <id> understood|unclear")
+    prd.add_argument("--json", action="store_true")
+    prd.add_argument("--state", default="open", help="answers: open, understood, unclear, parked, pending or all")
+    prd.add_argument("--limit", type=int, default=40)
+    prd.add_argument("--note", help="answer unclear: what is still unclear; shelf set note")
+    prd.add_argument("--title")
+    prd.add_argument("--author")
+    prd.add_argument("--sync", action="store_true", help="shelf: read the tablet first")
+    prd.add_argument("--dry", action="store_true", help="brief: print the LaTeX, send nothing")
+    prd.add_argument("--force", action="store_true", help="tick: write the brief now, whatever the hour")
+    prd.add_argument("--no-brief", action="store_true")
+    prd.add_argument("--no-submit", action="store_true", help="tick: collect and classify, submit nothing")
+    prd.set_defaults(func=cmd_reading)
 
     pac = sub.add_parser("activity", help="spec R, R6: what he did each day across locus (the activity widget)")
     pac.add_argument("--days", type=int, default=365)

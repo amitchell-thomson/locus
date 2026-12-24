@@ -62,6 +62,7 @@ AREA_FOLDERS: dict[str, str] = {"studies": "Studies", "projects": "Projects", "c
 AREA_CATEGORY: dict[str, str] = {"Studies": "coursework", "Projects": "project", "Careers": "career"}
 INBOX = "Inbox"
 READING = "Reading"
+DIGEST = "Digest"          # Reading/Digest: the nightly brief (spec A)
 
 DEFAULT_TREE_CACHE = Path("~/.cache/rmapi/tree.cache")
 REGISTRY_PATH = Path(__file__).resolve().parents[2] / "taxonomy" / "registry.toml"
@@ -77,6 +78,8 @@ class DeviceDoc:
     ink_key: str                  # changes when the ink or the PDF changes, and only then
     ink_pages: int                # pages carrying a stroke layer
     modified: str | None          # ISO time of the device's lastModified
+    last_opened_page: int | None = None   # 0-based page he last had open (cloud metadata)
+    last_opened: str | None = None        # ISO time he last opened it (the reading shelf, spec A)
 
     @property
     def path(self) -> str:
@@ -109,6 +112,13 @@ def _iso_from_ms(value) -> str | None:
     if ms <= 0:
         return None
     return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).isoformat()
+
+
+def _int_or_none(value) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _ink_key(files: list[dict]) -> str:
@@ -182,6 +192,8 @@ def parse_tree(data: dict) -> list[DeviceDoc]:
             ink_key=_ink_key(files),
             ink_pages=sum(str(f.get("DocumentID", "")).endswith(".rm") for f in files),
             modified=_iso_from_ms(meta.get("lastModified")),
+            last_opened_page=_int_or_none(meta.get("lastOpenedPage")),
+            last_opened=_iso_from_ms(meta.get("lastOpened")),
         ))
     return out
 
@@ -261,6 +273,11 @@ def place(doc: DeviceDoc, *, sent_hashes: set[str], registry: Registry) -> Place
         return Placement("notebook") if doc.is_notebook else None
     top = doc.top
     if top == READING:
+        # A brief locus wrote (spec A) sits in Reading/Digest: Claude's document, read as one sent,
+        # so his notes on it are kept with their passage and never ingested as a source. Only
+        # there: a proposal in Reading/Proposed that he moves to In-Progress must still ingest.
+        if len(doc.folders) > 1 and doc.folders[1] == DIGEST and doc.pdf_hash in sent_hashes:
+            return Placement("sent")
         return Placement("reading")
     if top == INBOX:
         if doc.is_notebook:

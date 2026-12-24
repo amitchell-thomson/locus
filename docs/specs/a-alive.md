@@ -186,4 +186,43 @@ A4 lands, the count of evenings with reading, read with him.
 
 ## Progress
 
+- 24 Dec, backend built (commits 82893ac, a04da2f, 23cf356, df09bf7; 906 tests pass, the one
+  failure is the date-bound briefs fixture that predates this spec). Not yet deployed: the push
+  waits on him.
+- **A1** `locus/heuris/shelf.py`: the `shelf` ledger table, seeded with Jump's five
+  (record:mail:personal/12672); position is the larger of the tablet's `lastOpenedPage` and his
+  furthest mark unless he set it; chapters from the PDF's table of contents. A paper beside the
+  book in In-Progress is not "his book" (100 pages or more, or on a reading list). On a copy of
+  the live data: Advanced Portfolio Management, reading, "Chapter 9 Manage Your Losses, p. 163 of
+  211", opened 26 Sep; the other four next, "not in your library".
+- **A2** `locus/heuris/margin.py`: intents restarted (bare marks are `important` by rule; written
+  marks classified on Haiku in batch); questions answered on Sonnet in batch over heuris
+  (sources, notes, records, chats, docs, syllabi; never mail) plus up to three arXiv abstracts
+  found by one small call that writes each question's search; every source checked after the
+  call; gate `reading.answer`. A passage that holds his own question is not evidence (his
+  promoted reading notes quote it). Real run on three of his questions: information ratio
+  against Sharpe, answered from papers; where the x^3/2 cost comes from, answered with the
+  multiplication step labelled as inference and the book's "2/3" flagged; no momentum in
+  Japan, parked (nothing in his library or on arXiv says why). On the live copy 13 questions
+  sync (the summary's 77 counted every not_understood mark; most have no written question).
+- **A3** answers: open, understood, unclear (a deeper second answer, and into the next learning
+  brief's "Still unclear" section), parked (retried weekly when new material is indexed, three
+  tries). MCP `answers` (read-only), `answer_mark`.
+- **A4** `locus/heuris/reading_brief.py`: plan (3 arXiv searches), research, write (Sonnet),
+  every [P#]/[L#] key and locus pointer checked, a part that fails is left out; answers and
+  ideas come from code, not the model; sent to `Reading/Digest` after 15:00 by `locus reading
+  tick` on `locus-reading.timer` (hourly at :20). Dry run on today's real context: about 1,500
+  words, a weighted null space fitting paper tied to his B15 notes, a connection to his curve
+  bootstrapping session, three of his ideas offered again, and "carry on with Chapter 9 from
+  p. 163". **Deviation:** briefs are never moved to `Reading/Finished` (loop_b ingests that
+  folder as books he chose); they stay in `Reading/Digest`.
+- **A5** a brief is a sent document (`device.place`), so his marks on it are captured with their
+  passage and flow through A2 and A3.
+- **A3b** the Answers screen in locus-tui: being built.
+- **A6** MCP `tonight`, `reading_shelf`, `reading_shelf_set` built; the two widgets wait for the
+  deploy (the widget builder checks against one real call of each tool).
+- **A7** reading is a sixth kind on Activity (documents marked a day, answers decided; this week
+  as evenings); `locus status` names a brief that did not arrive.
+- Not built: a card offered on Understood (belongs to plan step 15).
+
 ## Report

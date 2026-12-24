@@ -1,6 +1,6 @@
 # locus: where it stands
 
-**As of:** 2026-12-22 · **State:** live
+**As of:** 2026-12-24 · **State:** live
 
 ## Now
 - Mail, calendar, tasks, chats, repos, library, syllabi and his notes in one index (heuris),
@@ -46,17 +46,16 @@
 - 2026-11-13: order C, P, L; the Project window goes.
 
 ## Next
-- Phone widgets he wants later (22 Dec): his open questions with their answers, once margin
-  questions are answered automatically (plan step 12); a reading line (ideas, questions and
-  answers from his reading notes).
 - Mail has not reached locus since 17 Dec: Mail.app is not running, keryx mirrors Mail's local
   store (newest message 17 Dec 16:57), and `keryx doctor` says "all good" because every count
   matches Mail. Part of the mail rework he wants later (lower priority, 22 Dec).
 - Spec T's checks: a day of `locus actions --problems`, three cleanup runs, a week of
   time read against his memory.
-- **Spec A (`docs/specs/a-alive.md`) written 23 Dec for his approval:** phase 3 reordered around
-  reading: a nightly brief and his books in order on the reMarkable, margin questions answered
-  again, answers and ideas in Review, a Tonight's read widget. Spec U (phase 2) after or beside it.
+- **Spec A (approved 24 Dec) built, not yet deployed:** the reading shelf, margin questions
+  answered again (with arXiv), the evening brief to `Reading/Digest`, reading on Activity,
+  `locus reading`, MCP answers/answer_mark/tonight/reading_shelf. Next: push and deploy (needs
+  him), then the Answers and Tonight's read widgets on real output, and his read of the first
+  briefs. Spec U (phase 2) after or beside it.
 - Learning L10 (the record) and L11 (the nightly pass) built 22 to 25 Nov; L12 Review folds into
   plan step 13.
 

@@ -1,0 +1,34 @@
+{
+ "skill": "e73a1e9e.0f623189",
+ "harness": "1.1",
+ "name": "Tonight's read",
+ "prompt": "A Tonight's read widget beside Review (the locus connector): tonight's evening brief on the reMarkable, what is in it, and the next chapter and page of my book, with how many answers wait, in the same black and Locus blue as the other locus widgets.",
+ "look": {
+  "level": 3,
+  "style": "Bookmark in the book",
+  "idea": "What to read tonight, and where in the book",
+  "hero": "The page to carry on from, in blue, on a bar of the book",
+  "archetype": "headline",
+  "palette": "black and Locus blue #89B4FA",
+  "type": "rounded"
+ },
+ "hosts": [],
+ "location": false,
+ "settings": [],
+ "connector": {
+  "name": "locus",
+  "tools": [
+   "tonight"
+  ],
+  "reads": [
+   "tonight"
+  ]
+ },
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 30
+  }
+ ]
+}

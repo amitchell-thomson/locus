@@ -223,8 +223,10 @@ A4 lands, the count of evenings with reading, read with him.
   optional note, `u` takes it back; held as pending until the server shows it, every decision in
   the actions log. Fixture: two of his real questions answered by the real prompt and verifier.
   Not yet drawn against the live server.
-- **A6** MCP `tonight`, `reading_shelf`, `reading_shelf_set` built; the two widgets wait for the
-  deploy (the widget builder checks against one real call of each tool).
+- **A6** MCP `tonight`, `reading_shelf`, `reading_shelf_set`; the Answers widget (artifact
+  a5ee8961, a list of his questions, a tap opens the answer, Understood / Still unclear, undo) and
+  Tonight's read (be86e0ea, the page to carry on from on a bar of the book, the brief's state,
+  Lock Screen) made 24 Dec from real `answers` and `tonight` output; he places them.
 - **A7** reading is a sixth kind on Activity (documents marked a day, answers decided; this week
   as evenings); `locus status` names a brief that did not arrive.
 - Not built: a card offered on Understood (belongs to plan step 15).

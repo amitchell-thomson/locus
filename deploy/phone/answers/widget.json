@@ -1,0 +1,35 @@
+{
+ "skill": "e73a1e9e.b8b9b85f",
+ "harness": "1.1",
+ "name": "Answers",
+ "prompt": "An answers widget with my margin questions from the reMarkable and their answers from locus (the locus connector), with a button for Understood and one for Still unclear, in the same black and Locus blue as the Review cards, Locus activity and Next block widgets.",
+ "look": {
+  "level": 3,
+  "style": "Margin and reply",
+  "idea": "Your margin question and its answer",
+  "hero": "His question in blue over the answer",
+  "archetype": "headline",
+  "palette": "black and Locus blue #89B4FA",
+  "type": "rounded"
+ },
+ "hosts": [],
+ "location": false,
+ "settings": [],
+ "connector": {
+  "name": "locus",
+  "tools": [
+   "answers",
+   "answer_mark"
+  ],
+  "reads": [
+   "answers"
+  ]
+ },
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 30
+  }
+ ]
+}

@@ -432,3 +432,22 @@ def test_mcp_reading_tools(tmp_path, monkeypatch):
     assert len(json.loads(call("reading_shelf", {}))["books"]) == 5
     assert "added" in call("reading_shelf_set", {"action": "add", "title": "Active Portfolio Management"})
     assert json.loads(call("tonight", {}))["brief"] is None
+
+
+def test_locus_status_names_a_brief_that_failed(tmp_path, monkeypatch):
+    """A7: `locus status` notes a brief that did not arrive; nothing when heuris.db is absent."""
+    from datetime import date as _d
+
+    from locus import status as ST
+    from locus.heuris import reading as RD
+
+    monkeypatch.delenv("LOCUS_HEURIS_DB", raising=False)
+    assert ST._reading_warnings(tmp_path / "locus.db") == []
+    c = hdb.connect(tmp_path / "heuris.db")
+    B.ensure(c)
+    with c:
+        c.execute("INSERT INTO reading_briefs(day, title, parts, sources, error, written_at) VALUES (?, 't', '[]', '[]', 'LaTeX compile failed', 'x')",
+                  (_d.today().isoformat(),))
+    c.close()
+    monkeypatch.setattr(RD, "datetime", type("D", (), {"now": staticmethod(lambda: SimpleNamespace(hour=20))}))
+    assert ST._reading_warnings(tmp_path / "locus.db") == ["reading: today's brief failed: LaTeX compile failed"]

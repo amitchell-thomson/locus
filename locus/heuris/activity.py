@@ -12,7 +12,11 @@ chat, not Claude's; an event in the calendar is not activity. The categories:
 - chat: his turns in Claude chats (heuris items, kind chat, role 'you');
 - code: commits in his repos;
 - mail: mail he sent;
-- notes: notes written that day (library notes, counted per document).
+- notes: notes written that day (library notes, counted per document);
+- reading: documents he marked on the tablet that day, and answers to his margin questions he
+  said Understood or Still unclear to (spec A, A7: "evenings with marks on the tablet"). A mark's
+  `captured_at` is set when capture first sees it and never rewritten, so it dates the writing to
+  within a capture tick. Needs the library (`lib`); without it the kind is zero.
 
 One square per day carries all of them. Each category is scaled by its own busy day (the 75th
 percentile of its active days in the window, at least 1), so a day of 150 chat turns does not drown
@@ -31,7 +35,7 @@ import math
 import sqlite3
 from datetime import date, datetime, timedelta
 
-CATEGORIES = ("learn", "chat", "code", "mail", "notes")
+CATEGORIES = ("learn", "chat", "code", "mail", "notes", "reading")
 DAYS = 365
 BUSY_PERCENTILE = 0.75
 
@@ -53,7 +57,19 @@ def _has(conn: sqlite3.Connection, table: str) -> bool:
     return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone() is not None
 
 
-def _rows(conn: sqlite3.Connection, since: str) -> dict[str, list[tuple[str, str | None]]]:
+def _reading(conn: sqlite3.Connection, lib: sqlite3.Connection | None, since: str) -> list[tuple[str, str | None]]:
+    """(at, key): one per document marked a day, and every answer he decided on."""
+    out: list[tuple[str, str | None]] = []
+    if lib is not None and _has(lib, "pdf_annotations"):
+        out += [(a, f"doc:{u}") for a, u in lib.execute(
+            "SELECT captured_at, source_uri FROM pdf_annotations WHERE captured_at >= ?", (since,))]
+    if _has(conn, "answers"):
+        out += [(a, None) for (a,) in conn.execute(
+            "SELECT decided_at FROM answers WHERE decided_at >= ? AND state IN ('understood','unclear')", (since,))]
+    return out
+
+
+def _rows(conn: sqlite3.Connection, since: str, lib: sqlite3.Connection | None = None) -> dict[str, list[tuple[str, str | None]]]:
     """(at, key) per category; `key` de-duplicates where one thing has several rows (a note's
     sections), None counts every row."""
     out: dict[str, list[tuple[str, str | None]]] = {c: [] for c in CATEGORIES}
@@ -76,17 +92,20 @@ def _rows(conn: sqlite3.Connection, since: str) -> dict[str, list[tuple[str, str
                 out["mail"].append((at, None))
             elif kind == "note":
                 out["notes"].append((at, f"doc:{doc}"))
+    out["reading"] = _reading(conn, lib, since)
     return out
 
 
-def this_week(conn: sqlite3.Connection, today: date) -> dict[str, int]:
+def this_week(conn: sqlite3.Connection, today: date, lib: sqlite3.Connection | None = None) -> dict[str, int]:
     """Monday to today in things he would count himself, one per kind: cards reviewed, chats
     (sessions he wrote in, not messages), commits (distinct, so a worktree never doubles one),
     mails sent, notes. The phone widget puts each beside its icon (22 Dec: "84 whats, 74 whats?")."""
     monday = today - timedelta(days=today.weekday())
     since = (monday - timedelta(days=1)).isoformat()
     inside = lambda at: (d := _day(at)) is not None and monday <= d <= today  # noqa: E731
-    out = {"cards": 0, "chats": 0, "commits": 0, "mails": 0, "notes": 0}
+    out = {"cards": 0, "chats": 0, "commits": 0, "mails": 0, "notes": 0, "reading": 0}
+    # reading: EVENINGS (days) with marks or answers decided, the habit A7 measures
+    out["reading"] = len({d for at, _ in _reading(conn, lib, since) if inside(at) and (d := _day(at))})
     if _has(conn, "card_reviews"):
         cols = {r[1] for r in conn.execute("PRAGMA table_info(card_reviews)")}
         kind = "AND kind='grade'" if "kind" in cols else ""
@@ -119,7 +138,8 @@ def _busy(counts: list[int]) -> float:
     return max(1.0, float(active[min(len(active) - 1, int(BUSY_PERCENTILE * len(active)))]))
 
 
-def activity(conn: sqlite3.Connection, today: date | None = None, days: int = DAYS) -> dict:
+def activity(conn: sqlite3.Connection, today: date | None = None, days: int = DAYS,
+             lib: sqlite3.Connection | None = None) -> dict:
     """{start, today, days, level: [0..4 per day, oldest first], <category>: [count per day],
     week: {category: count over the last 7 days}, active_week, active_30, streak, busy,
     this_week: Monday to today in his own units (`this_week`)}."""
@@ -127,7 +147,7 @@ def activity(conn: sqlite3.Connection, today: date | None = None, days: int = DA
     start = today - timedelta(days=days - 1)
     since = (start - timedelta(days=1)).isoformat()   # a day's margin for time zones; binned below
     per = {c: [0] * days for c in CATEGORIES}
-    for cat, rows in _rows(conn, since).items():
+    for cat, rows in _rows(conn, since, lib).items():
         seen: set[tuple[int, str]] = set()
         for at, key in rows:
             d = _day(at)
@@ -154,8 +174,8 @@ def activity(conn: sqlite3.Connection, today: date | None = None, days: int = DA
     return {"start": start.isoformat(), "today": today.isoformat(), "days": days, "level": level, **per,
             "week": {c: sum(per[c][-7:]) for c in CATEGORIES},
             "active_week": sum(1 for x in level[-7:] if x), "active_30": sum(1 for x in level[-30:] if x),
-            "streak": streak, "busy": busy, "this_week": this_week(conn, today)}
+            "streak": streak, "busy": busy, "this_week": this_week(conn, today, lib)}
 
 
-def dumps(conn: sqlite3.Connection, days: int = DAYS) -> str:
-    return json.dumps(activity(conn, days=days), separators=(",", ":"))
+def dumps(conn: sqlite3.Connection, days: int = DAYS, lib: sqlite3.Connection | None = None) -> str:
+    return json.dumps(activity(conn, days=days, lib=lib), separators=(",", ":"))

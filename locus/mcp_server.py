@@ -962,16 +962,27 @@ def _register_learning(tool) -> None:
     def activity(days: int = 365) -> str:
         """What he did each day across everything locus records, for the activity widget: Review
         grades and learning-session moments (learn), his chat turns (chat), commits (code), mail
-        he sent (mail), notes written (notes). JSON {start, today, days, level: 0..4 per day
+        he sent (mail), notes written (notes), documents marked on the tablet and answers decided
+        (reading). JSON {start, today, days, level: 0..4 per day
         (oldest first, GitHub's levels), one count array per category, week: each category over
         the last 7 days, active_week, active_30, streak, this_week: Monday to today as cards
-        reviewed, chats, commits, mails sent and notes}.
+        reviewed, chats, commits, mails sent, notes and reading (evenings with marks)}.
 
         Args:
             days: how many days back, today included (at most 371).
         """
+        from locus.heuris import reading as RD
+
         with _conn() as c:
-            return AC.dumps(c, days=max(7, min(371, days)))
+            try:
+                lib, _ = RD.library()
+            except Exception:  # noqa: BLE001  (the library is down: reading counts zero, the rest stands)
+                lib = None
+            try:
+                return AC.dumps(c, days=max(7, min(371, days)), lib=lib)
+            finally:
+                if lib is not None:
+                    lib.close()
 
     from locus.heuris import next_up as NU
 

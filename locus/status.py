@@ -158,6 +158,7 @@ def collect_status(
                 f"tablet folder(s) not in taxonomy/registry.toml: {', '.join(unmatched)} — "
                 "add them or rename the folder"
             )
+    warnings.extend(_reading_warnings(db_path))
     if last_backup is None:
         warnings.append("no backup snapshot found — run `locus backup`")
     elif last_backup_age_days is not None and last_backup_age_days > 7:
@@ -180,6 +181,27 @@ def collect_status(
         build_stamp=_build_stamp(project_root),
         warnings=warnings,
     )
+
+
+def _reading_warnings(db_path: Path) -> list[str]:
+    """Spec A: an evening brief that did not arrive (after 19:00), from heuris.db beside the
+    library. Never fails the report: a missing heuris.db says nothing here."""
+    from locus.heuris import db as hdb
+    from locus.heuris import reading as RD
+
+    import os
+
+    p = Path(os.environ.get("LOCUS_HEURIS_DB") or db_path.parent / "heuris.db")
+    if not p.exists():
+        return []
+    try:
+        hc = hdb.connect(p)
+        try:
+            return RD.status(hc)
+        finally:
+            hc.close()
+    except Exception as e:  # noqa: BLE001
+        return [f"reading: status unreadable ({e})"]
 
 
 def _fmt_bytes(n: float) -> str:

@@ -341,7 +341,7 @@ def verify(text: str, ev: list[Evidence]) -> tuple[dict | None, str]:
             bad.append(f"key {s.get('key')!r} was not given")
         elif len(q) < 12 or q not in _norm_q(e.text):
             bad.append(f"quote not in {e.key}")
-        else:
+        elif all(k["ref"] != e.ref for k in kept):   # two quotes from one passage: one source
             kept.append({"ref": e.ref, "title": e.title, "kind": e.kind, "quote": _clean(s.get("quote"))})
     answer = _clean(j.get("answer"))
     if re.search(r"\[S\d+\]", answer):

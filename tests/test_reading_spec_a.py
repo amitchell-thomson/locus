@@ -71,7 +71,11 @@ def test_sync_takes_the_furthest_of_opened_and_marked(tmp_path):
     assert out["added"] == 0 and out["moved"] == 1
     cur = S.current(c, lib=lib)
     assert cur.title == "Advanced Portfolio Management" and cur.page == 170 and cur.position_from == "marks"
-    assert cur.in_library and cur.on_tablet
+    assert cur.in_library and cur.on_tablet and cur.is_book
+    # A paper he is reading beside it, opened later, is not "his book".
+    S.sync(c, [*docs, _doc("qarray-plus", ("Reading", "In-Progress"), uuid="u-q", pdf="hq", page=11,
+                          opened="2026-09-26T10:00:00+00:00")], lib=lib)
+    assert S.current(c, lib=lib).title == "Advanced Portfolio Management"
     # His own page wins from then on; the tablet no longer moves it.
     S.set_(c, "page", "portfolio", page=200)
     S.sync(c, docs, lib=lib)
@@ -320,16 +324,18 @@ def _brief_setup(tmp_path):
 
 def test_brief_checks_keys_and_sends_once(tmp_path, monkeypatch):
     c, lib, aid = _brief_setup(tmp_path)
-    monkeypatch.setattr(B, "_context", lambda conn, today: "OXDAQ: a C++ market data project")
+    monkeypatch.setattr(B, "_context", lambda conn, today: "OXDAQ: a C++ market data project [fact:196]")
     monkeypatch.setattr(M, "evidence_for", lambda *a, **k: [_ev()[0]])
-    ask = FakeAsk({"research": {"heading": "Shrinking the factor covariance", "body": "It shrinks \u2014 well [P1]."},
+    ask = FakeAsk({"research": {"heading": "Shrinking the factor covariance",
+                                "body": "It shrinks \u2014 well [P1], unlike P1 alone; see [fact:196] and [fact:999]."},
                    "connection": {"heading": "Invented", "body": "As [P7] shows."},
                    "book_why": "Chapter 7 is next.", "next_book": {"title": "", "why": ""}})
     sent = []
     b = B.make(c, lib, today=date(2026, 12, 24), ask=ask, fetch=lambda url: ATOM, sender=lambda tex: sent.append(tex) or ("/Reading/Digest/x.pdf", 6),
                compile_check=lambda tex: True)
     assert [p["kind"] for p in b.parts] == ["answers", "research", "ideas", "book"]
-    assert b.dropped == ["connection: cited keys it was not given: P7"]
+    assert b.dropped == ["pointer not in the context: fact:999", "connection: cited keys it was not given: P7"]
+    assert "unlike \\emph{Shrinkage for factor covariance} alone" in b.latex and "fact:196" in b.latex
     assert "\u2014" not in b.latex and "\\&" in b.latex and "\\textsuperscript{1}" in b.latex
     assert "https://arxiv.org/abs/2401.00001" in b.latex and "OXDAQ\\_ticks" in b.latex
     assert "Advanced Portfolio Management" in b.book_line and "p. 163" in b.book_line

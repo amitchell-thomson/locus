@@ -73,6 +73,7 @@ SEED: tuple[tuple[str, str], ...] = (
     ("The Elements of Statistical Learning", "Hastie, Tibshirani and Friedman"),
 )
 
+BOOK_PAGES = 100
 READING_DIRS = {"In-Progress": "reading", "Finished": "finished"}
 
 
@@ -135,6 +136,13 @@ class Book:
     doc_hash: str | None = None
     extra: dict = field(default_factory=dict)
 
+    @property
+    def is_book(self) -> bool:
+        """A book, not a paper or a draft: 100 pages or more, or from a reading list. His
+        In-Progress folder also holds papers he is reading (23 Dec: four summer papers and two
+        drafts beside the book), and only a book is "your book" in the brief."""
+        return (self.pages or 0) >= BOOK_PAGES or (self.source_ref or "").startswith("record:")
+
     def where(self) -> str:
         """'chapter 6, Use Effective Heuristics for Alpha Sizing, p. 163' or as much as is known."""
         if self.page is None:
@@ -154,7 +162,7 @@ class Book:
                 "chapter": self.chapter.title if self.chapter else None,
                 "next_chapter": self.chapter.next_title if self.chapter else None,
                 "next_chapter_page": (self.chapter.next_start + 1) if self.chapter and self.chapter.next_start is not None else None,
-                "where": self.where(), "note": self.note}
+                "kind": "book" if self.is_book else "paper", "where": self.where(), "note": self.note}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -311,8 +319,8 @@ def books(conn: sqlite3.Connection, *, lib: sqlite3.Connection | None = None,
 
 
 def current(conn: sqlite3.Connection, **kw) -> Book | None:
-    """The book he is in: the reading one he opened last."""
-    reading = [b for b in books(conn, **kw) if b.state == "reading"]
+    """The book he is in: the reading BOOK he opened last (a paper in progress is not one)."""
+    reading = [b for b in books(conn, **kw) if b.state == "reading" and b.is_book]
     reading.sort(key=lambda b: b.opened_at or "", reverse=True)
     return reading[0] if reading else None
 

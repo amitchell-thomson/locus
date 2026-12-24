@@ -218,7 +218,10 @@ A4 lands, the count of evenings with reading, read with him.
   folder as books he chose); they stay in `Reading/Digest`.
 - **A5** a brief is a sent document (`device.place`), so his marks on it are captured with their
   passage and flow through A2 and A3.
-- **A3b** the Answers screen in locus-tui: being built.
+- **A3b** the Answers screen (d61b529): `R` from Home; `y` Understood, `n` Still unclear with an
+  optional note, `u` takes it back; held as pending until the server shows it, every decision in
+  the actions log. Fixture: two of his real questions answered by the real prompt and verifier.
+  Not yet drawn against the live server.
 - **A6** MCP `tonight`, `reading_shelf`, `reading_shelf_set` built; the two widgets wait for the
   deploy (the widget builder checks against one real call of each tool).
 - **A7** reading is a sixth kind on Activity (documents marked a day, answers decided; this week

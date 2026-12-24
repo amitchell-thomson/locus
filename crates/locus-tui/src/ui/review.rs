@@ -152,7 +152,7 @@ pub fn draw(f: &mut Frame, area: Rect, app: &App) {
 }
 
 /// Words onto lines of at most `width` columns, keeping his line breaks (code in an answer).
-fn wrap(text: &str, width: usize) -> Vec<String> {
+pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
     let width = width.max(10);
     let mut out = Vec::new();
     for para in text.lines() {

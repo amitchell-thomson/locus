@@ -150,6 +150,9 @@ fn main() -> Result<()> {
             // Review's queue and statistics (spec R), read once as the worker reads them.
             app.review
                 .apply(locus_tui::review::Outcome::Fetched(locus_tui::review::fetch()));
+            // And the open answers to his margin questions (spec A, A3b).
+            app.answers
+                .apply(locus_tui::answers::Outcome::Fetched(locus_tui::answers::fetch()));
             let others = locus_tui::live::scan_unregistered_repos(&app.fixtures.registry);
             apply_live(&mut app, Live::Others(others));
         }
@@ -415,6 +418,8 @@ fn run(mut app: App) -> Result<()> {
     app.go_live();
     // Review (spec R, R-D4): grades and the export on a thread of their own.
     app.review.start_worker();
+    // Answers (spec A, A3b): Understood and Still unclear on a thread of their own, logged (T1).
+    app.answers.start_worker();
     let (live_tx, live_rx) = std::sync::mpsc::channel::<Live>();
     {
         let registry = app.fixtures.registry.clone();
@@ -518,6 +523,12 @@ fn run(mut app: App) -> Result<()> {
             let (review_moved, review_note) = app.review.pump();
             dirty |= review_moved;
             if let Some(n) = review_note {
+                app.note = Some(n);
+                dirty = true;
+            }
+            let (answers_moved, answers_note) = app.answers.pump();
+            dirty |= answers_moved;
+            if let Some(n) = answers_note {
                 app.note = Some(n);
                 dirty = true;
             }

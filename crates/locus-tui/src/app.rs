@@ -137,6 +137,8 @@ pub struct App {
     pub refresh_requested: bool,
     /// Review (spec R): the session of cards, its statistics, and the grades on their way.
     pub review: crate::review::Review,
+    /// Answers (spec A, A3b): the open answers to his margin questions, and decisions on their way.
+    pub answers: crate::answers::Answers,
 }
 
 impl App {
@@ -182,8 +184,10 @@ impl App {
             other_repos: Vec::new(),
             refresh_requested: false,
             review: crate::review::Review::default(),
+            answers: crate::answers::Answers::default(),
         };
         app.review = crate::review::Review::with_export(app.fixtures.review.clone());
+        app.answers = crate::answers::Answers::with_export(app.fixtures.answers.clone());
         app.uselog.record(root.name(), "open");
         app
     }
@@ -241,6 +245,8 @@ impl App {
         };
         // The sample cards go too: the server's queue arrives with the review worker's first read.
         self.review = crate::review::Review::default();
+        // And the sample answers: the server's arrive with the answers worker's first read.
+        self.answers = crate::answers::Answers::default();
     }
 
     /// Back to Home with nothing open on it.
@@ -384,6 +390,7 @@ impl App {
     fn typing(&self) -> bool {
         self.screen() == ScreenId::Approve && (self.approve_filtering || self.approve_pick.is_some())
             || self.screen() == ScreenId::Review && self.review.input.is_some()
+            || self.screen() == ScreenId::Answers && self.answers.input.is_some()
     }
 
     /// What a key of the shared table does when the screen gave it no meaning of its own.

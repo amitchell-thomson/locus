@@ -1,0 +1,73 @@
+{
+ "counts": {
+  "open": 2,
+  "understood": 0,
+  "unclear": 0,
+  "parked": 3,
+  "pending": 8
+ },
+ "answers": [
+  {
+   "id": 8,
+   "question": "what does variance physically mean here?",
+   "line": "• The % idio variance (which we also denote p) is the ratio between a portfolio’s idio variance and total variance: % idio𝑣ar = idio 𝑣ar total 𝑣ar",
+   "doc": "Advanced Portfolio Management",
+   "page": 120,
+   "state": "open",
+   "answer": "Here variance is a measure of how much the portfolio's returns swing around their average, in squared dollars (the book's example: a $10M volatility is 100M of squared dollars, hence 'squared million $'). It is useful because variances of uncorrelated pieces add up: total variance = factor variance + idio variance. So the ratio you marked just asks what share of the total swing comes from the stock-specific part (idio) rather than from the common factors. If p is 80%, then 80% of the variance is idio and 20% is factor. Note it is a share of variance, not of volatility, because volatilities do not add up.",
+   "sources": [
+    {
+     "ref": "src:490#s54",
+     "title": "Advanced Portfolio Management · 7.2.1 Setting an Upper Limit on Factor Risk",
+     "kind": "source",
+     "quote": "variances of independent returns \"add up\"; volatilities don't"
+    },
+    {
+     "ref": "src:490#s81",
+     "title": "Advanced Portfolio Management · 11.1.3 Percentage Idio Variance",
+     "kind": "source",
+     "quote": "The percentage idio variance is"
+    }
+   ],
+   "depth": 0,
+   "asked_at": "2026-07-30T19:00:16.498365+00:00",
+   "answered_at": "2026-12-24T16:20:00+00:00",
+   "reason": null,
+   "his_note": null
+  },
+  {
+   "id": 9,
+   "question": "how are information ratio and sharpe ratio different?",
+   "line": "",
+   "doc": "Advanced Portfolio Management",
+   "page": 127,
+   "state": "open",
+   "answer": "The difference is what the PnL is divided by. The Information Ratio uses only the idiosyncratic part: expected idio PnL divided by idio volatility. The Sharpe Ratio is the total picture: expected total PnL divided by the portfolio's full volatility, which includes factor risk. The book assumes the manager has no skill in factors, so expected total PnL equals idio PnL. Then the only gap is the bigger denominator, since total volatility is higher than idio volatility. That gives (IR - SR) / IR = 1 - sqrt(% idio var). With 100% idio variance they are equal. With less, the Sharpe Ratio falls below the IR. For example, at 90% idio variance you lose about 5.1%.",
+   "sources": [
+    {
+     "ref": "src:490#s54",
+     "title": "Advanced Portfolio Management · 7.2.1 Setting an Upper Limit on Factor Risk",
+     "kind": "source",
+     "quote": "The Information Ratio (IR) is the ratio between a portfolio's expected idiosyncratic PnL and its idio volatility."
+    },
+    {
+     "ref": "src:490#s54",
+     "title": "Advanced Portfolio Management · 7.2.1 Setting an Upper Limit on Factor Risk",
+     "kind": "source",
+     "quote": "In reality, the volatility of a portfolio is higher than its idio volatility alone."
+    },
+    {
+     "ref": "src:490#s54",
+     "title": "Advanced Portfolio Management · 7.2.1 Setting an Upper Limit on Factor Risk",
+     "kind": "source",
+     "quote": "So the Sharpe Ratio degrades when there is factor risk."
+    }
+   ],
+   "depth": 0,
+   "asked_at": "2026-07-30T19:00:16.498365+00:00",
+   "answered_at": "2026-12-24T16:20:00+00:00",
+   "reason": null,
+   "his_note": null
+  }
+ ]
+}

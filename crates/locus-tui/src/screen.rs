@@ -25,6 +25,8 @@ pub enum ScreenId {
     Chat,
     /// Review (spec R): the cards, Anki style, with their statistics; `r` on Home.
     Review,
+    /// Answers (spec A, A3b): what the margin pass answered of his questions; `R` on Home.
+    Answers,
 }
 
 /// A part of a screen that a letter focuses; Enter on it opens `detail`, if it has one.
@@ -40,7 +42,7 @@ const fn s(letter: char, title: &'static str, detail: Option<ScreenId>) -> Secti
 }
 
 impl ScreenId {
-    pub const ALL: [ScreenId; 12] = [
+    pub const ALL: [ScreenId; 13] = [
         ScreenId::Home,
         ScreenId::System,
         ScreenId::Budget,
@@ -53,6 +55,7 @@ impl ScreenId {
         ScreenId::Projects,
         ScreenId::Chat,
         ScreenId::Review,
+        ScreenId::Answers,
     ];
 
     /// The name used on the command line and in the use log.
@@ -70,6 +73,7 @@ impl ScreenId {
             ScreenId::Projects => "projects",
             ScreenId::Chat => "chat",
             ScreenId::Review => "review",
+            ScreenId::Answers => "answers",
         }
     }
 
@@ -92,6 +96,7 @@ impl ScreenId {
             ScreenId::Projects => "projects",
             ScreenId::Chat => "chat",
             ScreenId::Review => "review",
+            ScreenId::Answers => "answers",
         }
     }
 

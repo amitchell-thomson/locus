@@ -2,6 +2,7 @@
 //! borders, blue focus. Each screen is a module with `draw`, `key` (its own keys, tried before
 //! the global ones) and `KEYS` (what the `?` overlay lists); the footer is shared.
 
+pub mod answers;
 pub mod approve;
 pub mod chat;
 pub mod home;
@@ -40,6 +41,7 @@ pub fn draw(f: &mut Frame, app: &App) {
         ScreenId::Projects => projects::draw(f, body, app),
         ScreenId::Chat => chat::draw(f, body, app),
         ScreenId::Review => review::draw(f, body, app),
+        ScreenId::Answers => answers::draw(f, body, app),
     }
     draw_footer(f, footer, app);
     if app.keys_open {
@@ -63,6 +65,7 @@ pub fn screen_key(app: &mut App, k: KeyEvent) -> bool {
         ScreenId::Projects => projects::key(app, k),
         ScreenId::Chat => chat::key(app, k),
         ScreenId::Review => review::key(app, k),
+        ScreenId::Answers => answers::key(app, k),
     }
 }
 
@@ -139,6 +142,7 @@ pub fn screen_keys(s: ScreenId) -> &'static [(&'static str, &'static str)] {
         ScreenId::Projects => projects::KEYS,
         ScreenId::Chat => chat::KEYS,
         ScreenId::Review => review::KEYS,
+        ScreenId::Answers => answers::KEYS,
     }
 }
 

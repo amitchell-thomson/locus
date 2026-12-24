@@ -40,6 +40,8 @@ pub struct Fixtures {
     pub projects: BTreeMap<String, ProjectFixture>,
     /// A Review export (spec R), as `locus review --json` prints it; a set may have none.
     pub review: Option<crate::review::Export>,
+    /// Open answers to his margin questions (spec A), as `locus reading answers --json` prints them.
+    pub answers: Option<crate::answers::Export>,
 }
 
 #[derive(Debug, Clone)]
@@ -99,6 +101,7 @@ impl Fixtures {
             tasks: read(dir, "tasks.json")?,
             projects,
             review: read_opt(dir, "review.json")?,
+            answers: read_opt(dir, "answers.json")?,
         })
     }
 
@@ -128,6 +131,9 @@ impl Fixtures {
         }
         if self.review.is_some() {
             out.insert("review.json".into());
+        }
+        if self.answers.is_some() {
+            out.insert("answers.json".into());
         }
         out
     }

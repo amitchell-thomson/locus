@@ -15,7 +15,7 @@ use crate::ui::{lines, work};
 use locus_contract::{GoalState, ProjectKind, SessionState};
 use locus_theme::{SEP, c, glyph};
 use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
@@ -30,6 +30,7 @@ pub const KEYS: &[(&str, &str)] = &[
     ("p", "every project, by where it stands"),
     ("L", "learning"),
     ("r", "review cards"),
+    ("R", "answers to your margin questions"),
 ];
 
 /// Projects in the order Home lists them: a session that needs you first, then the attended
@@ -1025,6 +1026,25 @@ fn draw_studies(f: &mut Frame, area: Rect, app: &App) {
         };
         status = vec![Span::styled(what, if n > 0 { bold(st("peach")) } else { st("green") })];
     }
+    // Answers (spec A, A3b): margin questions answered and not yet read, once the server has said.
+    // Short beside the cards, so both fit the row at the design width.
+    let answers = app.answers.waiting().filter(|n| *n > 0);
+    if let Some(n) = answers {
+        if let (Some(c), Some(first)) = (cards.filter(|c| *c > 0), status.first_mut()) {
+            first.content = format!("{c} cards").into();
+        }
+        let what = if n == 1 {
+            "1 answer".to_string()
+        } else {
+            format!("{n} answers")
+        };
+        if cards.is_some() {
+            status.push(Span::styled(SEP, dim()));
+            status.push(Span::styled(what, st("yellow")));
+        } else {
+            status = vec![Span::styled(what, st("yellow"))];
+        }
+    }
     out.push(row(
         [
             vec![
@@ -1032,7 +1052,7 @@ fn draw_studies(f: &mut Frame, area: Rect, app: &App) {
                 Span::styled(format!(" {} ", glyph::IDEA), st("yellow")),
                 // Narrower once the cards' count needs the room.
                 Span::styled(
-                    if cards.is_some() {
+                    if cards.is_some() || answers.is_some() {
                         format!("{:<11}", "learning")
                     } else {
                         format!("{:<35}", "learning")
@@ -1043,11 +1063,20 @@ fn draw_studies(f: &mut Frame, area: Rect, app: &App) {
             status,
         ]
         .concat(),
-        if cards.is_some() {
-            vec![Span::styled("r ", bold(keyst())), Span::styled("L ", bold(keyst()))]
-        } else {
-            vec![Span::styled("L ", bold(keyst()))]
-        },
+        [
+            if cards.is_some() {
+                vec![Span::styled("r ", bold(keyst()))]
+            } else {
+                Vec::new()
+            },
+            if answers.is_some() {
+                vec![Span::styled("R ", bold(keyst()))]
+            } else {
+                Vec::new()
+            },
+            vec![Span::styled("L ", bold(keyst()))],
+        ]
+        .concat(),
         area.width,
     ));
     lines(f, area, out);
@@ -1291,6 +1320,11 @@ pub fn key(app: &mut App, k: KeyEvent) -> bool {
         // Review (spec R): the cards, from anywhere on Home.
         (_, KeyCode::Char('r')) if k.modifiers.is_empty() => {
             app.open(ScreenId::Review);
+            true
+        }
+        // Answers (spec A, A3b): what the margin pass answered, from anywhere on Home.
+        (_, KeyCode::Char('R')) if !k.modifiers.contains(KeyModifiers::CONTROL) => {
+            app.open(ScreenId::Answers);
             true
         }
         _ => false,

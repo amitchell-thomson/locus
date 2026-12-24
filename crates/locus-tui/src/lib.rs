@@ -3,6 +3,7 @@
 //! Project window and its screens went 13 Nov). Live data is laid over the fixtures, which
 //! remain as the fallback tests and `--dump` draw.
 
+pub mod answers;
 pub mod app;
 pub mod calendar;
 pub mod chat;

@@ -97,6 +97,10 @@ CREATE TABLE IF NOT EXISTS moment_seen (
 
 def ensure(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    # 24 Dec: Claude's own part of an answer, kept apart from the sourced part (a ledger table:
+    # columns are added, never rebuilt)
+    if "own" not in {r[1] for r in conn.execute("PRAGMA table_info(answers)")}:
+        conn.execute("ALTER TABLE answers ADD COLUMN own TEXT")
 
 
 def _now() -> str:
@@ -265,21 +269,28 @@ def evidence_for(conn: sqlite3.Connection, question: str, context: str, *, embed
 ANSWER_SYSTEM = """\
 You answer a question he wrote in the margin while reading, for him to read on his phone.
 Answer HIS question about THAT line: the line is what "this" and "here" point at. Plain words,
-short (at most 150 words), maths in plain text (r = Bf + e), no headings, no em dashes.
-Use ONLY the passages given, under keys S1, S2, ... (his library and notes first, then paper
-abstracts). Name every key you used and quote, word for
-word, the span of each that carries the answer (a sentence or less). If the passages do not
-answer it, say so: answerable false, with why in one sentence. An honest "not answerable from
-these" is worth more than a plausible answer.
+maths in plain text (r = Bf + e), no headings, no em dashes. Two parts, kept apart:
+- "answer": what the passages given say, under keys S1, S2, ... (his library and notes first,
+  then paper abstracts), at most 150 words. Name every key you used and quote, word for word,
+  the span of each that carries the answer (a sentence or less). If the passages do not answer
+  it, answerable false with why in one sentence, and "answer" "".
+- "own": what you know yourself that he needs: the explanation, the intuition or derivation,
+  an example, what the passages leave out; at most 150 words, "" if the first part says it all.
+  This is labelled as yours, so it cites nothing: no keys, no invented references, and never
+  "the book says" or "the paper shows". Say plainly where you are unsure or where practice
+  differs. Never repeat the first part.
 Reply with JSON only:
-{"answerable": true|false, "answer": "...", "sources": [{"key": "S1", "quote": "..."}], "why_not": "..."}"""
+{"answerable": true|false, "answer": "...", "sources": [{"key": "S1", "quote": "..."}], "why_not": "...", "own": "..."}"""
+
+OWN_LABEL = "From Claude (not from your sources):"
 
 ANSWER_SCHEMA = {"type": "object", "properties": {
     "answerable": {"type": "boolean"}, "answer": {"type": "string"},
     "sources": {"type": "array", "items": {"type": "object", "properties": {
         "key": {"type": "string"}, "quote": {"type": "string"}}, "required": ["key", "quote"],
         "additionalProperties": False}},
-    "why_not": {"type": "string"}}, "required": ["answerable", "answer", "sources", "why_not"],
+    "why_not": {"type": "string"}, "own": {"type": "string"}},
+    "required": ["answerable", "answer", "sources", "why_not", "own"],
     "additionalProperties": False}
 
 
@@ -308,8 +319,11 @@ def verify(text: str, ev: list[Evidence]) -> tuple[dict | None, str]:
         j = json.loads(text[text.find("{"): text.rfind("}") + 1])
     except (ValueError, TypeError):
         return None, "unreadable reply"
+    own = _clean(j.get("own"))
+    own = re.sub(r"\s*\[S\d+\]", "", own).replace(" \u2014 ", ", ").replace("\u2014", ", ")
     if not j.get("answerable"):
-        return None, "not answerable from these: " + _clean(j.get("why_not"))[:200]
+        why = "not answerable from these: " + _clean(j.get("why_not"))[:200]
+        return ({"answer": "", "sources": [], "own": own, "why_sources": why}, "") if own else (None, why)
     by = {e.key: e for e in ev}
     kept, bad = [], []
     for s in j.get("sources") or []:
@@ -326,8 +340,16 @@ def verify(text: str, ev: list[Evidence]) -> tuple[dict | None, str]:
         answer = re.sub(r"\s*\[S\d+\]", "", answer)
     answer = answer.replace(" \u2014 ", ", ").replace("\u2014", ", ")
     if not kept or not answer:
-        return None, "; ".join(bad) or "no source quoted"
-    return {"answer": answer, "sources": kept}, ""
+        why = "; ".join(bad) or "no source quoted"
+        # The sourced part failed its check, so it goes; Claude's labelled part can still stand.
+        return ({"answer": "", "sources": [], "own": own, "why_sources": why}, "") if own else (None, why)
+    return {"answer": answer, "sources": kept, "own": own}, ""
+
+
+def shown(got: dict) -> str:
+    """The text every surface shows: the sourced part, then Claude's, labelled."""
+    own = f"{OWN_LABEL} {got['own']}" if got.get("own") else ""
+    return "\n\n".join(x for x in (got.get("answer"), own) if x)
 
 
 def due_questions(conn: sqlite3.Connection, *, now: datetime | None = None, limit: int = 40) -> list[sqlite3.Row]:
@@ -381,14 +403,17 @@ def apply_answer(conn: sqlite3.Connection, answer_id: int, text: str, ev: list[E
                 conn.execute("UPDATE answers SET state='parked', attempts=attempts+1, reason=?, tried_at=? WHERE id=?",
                              (why, now, answer_id))
             return True
-        _gate(gate_conn, "reading.answer", row["question"], "grounded", rejected=False)
+        basis = "both" if got["sources"] and got.get("own") else ("sources" if got["sources"] else "claude")
+        _gate(gate_conn, "reading.answer", row["question"], f"answered ({basis})"
+              + (f"; sources dropped: {got['why_sources']}" if got.get("why_sources") else ""), rejected=False)
         hist = json.loads(row["history"] or "[]")
         if row["answer"]:
             hist.append({"answer": row["answer"], "sources": json.loads(row["sources"] or "[]"),
                          "at": row["answered_at"], "his_note": row["his_note"]})
-        conn.execute("UPDATE answers SET state='open', answer=?, sources=?, history=?, attempts=attempts+1, reason=NULL, "
-                     "tried_at=?, answered_at=?, depth=? , in_brief=NULL WHERE id=?",
-                     (got["answer"], json.dumps(got["sources"], ensure_ascii=False), json.dumps(hist, ensure_ascii=False),
+        conn.execute("UPDATE answers SET state='open', answer=?, own=?, sources=?, history=?, attempts=attempts+1, "
+                     "reason=NULL, tried_at=?, answered_at=?, depth=? , in_brief=NULL WHERE id=?",
+                     (shown(got), got.get("own") or None, json.dumps(got["sources"], ensure_ascii=False),
+                      json.dumps(hist, ensure_ascii=False),
                       now, now, (row["depth"] or 0) + (1 if row["state"] == "unclear" else 0), answer_id))
     return True
 
@@ -433,7 +458,14 @@ def _row_dict(r) -> dict:
     return {"id": r["id"], "question": r["question"], "line": r["line"] or r["passage"], "doc": r["doc_title"],
             "page": None if r["page"] is None else r["page"] + 1, "state": r["state"], "answer": r["answer"],
             "sources": json.loads(r["sources"] or "[]"), "depth": r["depth"], "asked_at": r["asked_at"],
-            "answered_at": r["answered_at"], "reason": r["reason"], "his_note": r["his_note"]}
+            "answered_at": r["answered_at"], "reason": r["reason"], "his_note": r["his_note"],
+            "own": r["own"] if "own" in r.keys() else None,
+            "basis": None if not r["answer"] else ("both" if r["sources"] not in (None, "[]") and _own(r)
+                                                   else "sources" if r["sources"] not in (None, "[]") else "claude")}
+
+
+def _own(r) -> bool:
+    return "own" in r.keys() and bool(r["own"])
 
 
 def listing(conn: sqlite3.Connection, state: str = "open", limit: int = 40) -> dict:
@@ -551,7 +583,7 @@ def run(conn: sqlite3.Connection, lib: sqlite3.Connection, *, embed=None, submit
                 continue
             cid = f"a{r['id']}d{r['depth']}"
             reqs.append(BatchRequest(custom_id=cid, model=ANSWER_MODEL, system=ANSWER_SYSTEM,
-                                     user=answer_prompt(r, ev), max_tokens=900, schema=ANSWER_SCHEMA))
+                                     user=answer_prompt(r, ev), max_tokens=1600, schema=ANSWER_SCHEMA))
             meta[cid] = {"answer_id": r["id"], "evidence": [e.__dict__ for e in ev]}
         if reqs:
             est = sum(len(q.user) for q in reqs) / 4 * 3.0 / 1e6 * 0.5 + len(reqs) * 400 * 15.0 / 1e6 * 0.5

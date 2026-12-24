@@ -114,6 +114,9 @@ Most of these were learned by shipping the violation. They apply to everything n
    real stored unit, or it does not appear. A model told to cite will cite, including keys and
    quotes it invented, so citation is **verified after the call**, never trusted: a fact's quote
    must be in the thread, a brief's pointer must be a record it was given.
+   One exception, his (24 Dec, spec A-D9): reading answers and the evening brief may carry
+   Claude's own knowledge, always LABELLED as Claude's ("From Claude (not from your sources)"),
+   kept apart from the cited part, citing nothing, never stored as a fact or as his words.
 2. **Propose, never mutate.** A derived layer writes to its own tables. The ingested library is
    never edited by anything derived from it.
 3. **Derived data is regenerable**: the heuris index, records, briefs, pass caches, gate logs.

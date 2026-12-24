@@ -451,3 +451,24 @@ def test_locus_status_names_a_brief_that_failed(tmp_path, monkeypatch):
     c.close()
     monkeypatch.setattr(RD, "datetime", type("D", (), {"now": staticmethod(lambda: SimpleNamespace(hour=20))}))
     assert ST._reading_warnings(tmp_path / "locus.db") == ["reading: today's brief failed: LaTeX compile failed"]
+
+
+def test_claudes_own_part_is_kept_labelled_and_apart_from_the_sources():
+    """24 Dec, his ask: answers may use Claude's knowledge, labelled, never as a cited source."""
+    ev = [M.Evidence("S1", "src:1#s1", "source", "APM 6.1", "The Information Ratio is defined against a benchmark's returns.")]
+    both = json.dumps({"answerable": True, "answer": "IR is measured against a benchmark [S1].",
+                       "sources": [{"key": "S1", "quote": "defined against a benchmark's returns"}], "why_not": "",
+                       "own": "Sharpe uses the risk-free rate \u2014 IR uses active return [S1]."})
+    got, _ = M.verify(both, ev)
+    assert got["sources"] and got["own"] == "Sharpe uses the risk-free rate, IR uses active return."
+    assert M.shown(got) == ("IR is measured against a benchmark.\n\nFrom Claude (not from your sources): "
+                            "Sharpe uses the risk-free rate, IR uses active return.")
+    only_own = json.dumps({"answerable": False, "answer": "", "sources": [], "why_not": "nothing on Japan", "own": "Japan is the classic exception."})
+    got, _ = M.verify(only_own, ev)
+    assert got["sources"] == [] and M.shown(got).startswith(M.OWN_LABEL)
+    bad_quote = json.dumps({"answerable": True, "answer": "x", "sources": [{"key": "S1", "quote": "words that are not there"}],
+                            "why_not": "", "own": "My own view."})
+    got, _ = M.verify(bad_quote, ev)
+    assert got["answer"] == "" and got["own"] == "My own view." and "quote not in S1" in got["why_sources"]
+    nothing = json.dumps({"answerable": False, "answer": "", "sources": [], "why_not": "no", "own": ""})
+    assert M.verify(nothing, ev) == (None, "not answerable from these: no")

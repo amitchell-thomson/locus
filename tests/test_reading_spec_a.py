@@ -254,11 +254,17 @@ def test_run_submits_once_and_applies_what_comes_back(tmp_path, monkeypatch):
     ended = {"now": False}
     monkeypatch.setattr(claude, "batch_ended", lambda bid: ended["now"])
     embed = lambda texts: [[0.0] * 768 for _ in texts]
-    monkeypatch.setattr(M, "evidence_for", lambda conn, q, ctx, embed=None, k=8: _ev())
+    monkeypatch.setattr(M, "evidence_for", lambda conn, q, ctx, embed=None, k=8, research=False, fetch=None: _ev())
 
-    rep = M.run(c, lib, embed=embed, gate_conn=lib)
+    asked = []
+
+    def ask(user, *, system=None, model=None, max_tokens=None):
+        asked.append(user)
+        return SimpleNamespace(text='{"queries": [{"id": 1, "terms": ["factor model", "covariance"], "category": "q-fin"}]}')
+
+    rep = M.run(c, lib, embed=embed, gate_conn=lib, ask=ask)
     assert rep["rule"] == 1 and rep["submitted"] == ["1 intents"], rep
-    rep2 = M.run(c, lib, embed=embed)
+    rep2 = M.run(c, lib, embed=embed, ask=ask)
     assert rep2["submitted"] == [], "a mark already in a batch is not sent twice"
 
     def collect(bid, model):
@@ -274,9 +280,9 @@ def test_run_submits_once_and_applies_what_comes_back(tmp_path, monkeypatch):
 
     monkeypatch.setattr(claude, "batch_collect", collect)
     ended["now"] = True
-    rep3 = M.run(c, lib, embed=embed)
+    rep3 = M.run(c, lib, embed=embed, ask=ask)
     assert rep3["intents"] == 1 and rep3["questions_added"] == 1 and rep3["submitted"] == ["1 questions"]
-    rep4 = M.run(c, lib, embed=embed)
+    rep4 = M.run(c, lib, embed=embed, ask=ask)
     assert rep4["answers_applied"] == 1
     assert M.listing(c)["answers"][0]["answer"] == "B holds the loadings."
 
@@ -307,7 +313,7 @@ class FakeAsk:
     def __call__(self, user, *, system=None, model=None, max_tokens=None):
         self.calls.append(model)
         if system == B.PLAN_SYSTEM:
-            return SimpleNamespace(text='{"queries": [{"q": "factor covariance shrinkage", "for": "APM"}]}')
+            return SimpleNamespace(text='{"queries": [{"terms": ["factor covariance", "shrinkage"], "category": "q-fin", "for": "APM"}]}')
         return SimpleNamespace(text=json.dumps(self.write_reply))
 
 
@@ -372,6 +378,16 @@ def test_a_failed_send_is_recorded_and_tried_again(tmp_path, monkeypatch):
     assert any("send failed" in d for d in b.dropped)
     assert not B.written_today(c, date(2026, 12, 24)), "the next tick tries again"
     assert c.execute("SELECT in_brief FROM answers WHERE id=?", (aid,)).fetchone()[0] is None
+
+
+def test_arxiv_queries_are_anded_terms_in_a_category():
+    assert M._arxiv_query(["market impact", "square root"], "q-fin") == 'all:"market impact" AND all:"square root" AND cat:q-fin.*'
+    assert M._arxiv_query(["spin", "qubit"], "quant-ph") == "all:spin AND all:qubit AND cat:quant-ph*"
+    assert M._arxiv_query([], "q-fin") is None
+    rows = [{"id": 5, "question": "no momentum in Japan??", "line": "Momentum is a robust anomaly", "passage": "", "doc_title": "APM"}]
+    ask = lambda u, **k: SimpleNamespace(text='{"queries": [{"id": 5, "terms": ["momentum", "Japan"], "category": "q-fin"}]}')
+    assert M.research_queries(rows, ask=ask) == {5: ["all:momentum AND all:Japan AND cat:q-fin.*", "all:momentum AND cat:q-fin.*"]}
+    assert M.research_queries(rows, ask=lambda u, **k: (_ for _ in ()).throw(RuntimeError("x"))) == {}
 
 
 def test_tex_escapes_and_drops_em_dashes():

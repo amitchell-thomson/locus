@@ -225,8 +225,10 @@ class Evidence:
 
 
 def evidence_for(conn: sqlite3.Connection, question: str, context: str, *, embed=None,
-                 k: int = MAX_EVIDENCE) -> list[Evidence]:
-    """Passages from heuris that bear on the question, reranked, one per item."""
+                 k: int = MAX_EVIDENCE, research: str | list[str] | None = None, fetch=None) -> list[Evidence]:
+    """Passages from heuris that bear on the question, reranked, one per item; with `research`,
+    up to three arXiv abstracts after them for that arXiv query (A-D3: his library alone often
+    cannot say WHY, 24 Dec: the book gives "with the notable exception of Japan" and nothing more)."""
     from locus.heuris import tools as T
     from locus.heuris.index import QUERY_PREFIX
 
@@ -235,21 +237,37 @@ def evidence_for(conn: sqlite3.Connection, question: str, context: str, *, embed
     query = f"{question} {context}".strip()[:600]
     qvec = embed([QUERY_PREFIX + query])[0]
     # A record of a mail thread carries the mail's words: untrusted, never evidence (§2.7).
+    # His promoted reading notes quote his own question beside its passage: an answer resting on
+    # that would cite the question (24 Dec, src:638), so a passage holding the question is out.
+    qn = _norm_q(question)
     hits = [h for kind in EVIDENCE_KINDS for h in T.heuris_candidates(conn, query, qvec, kind=kind, k=20)
-            if not h.ref.startswith("record:mail")]
-    if not hits:
-        return []
-    best: dict[str, T.Hit] = {}
-    for h in T._rerank(query, hits):
-        best.setdefault(h.ref, h)
-    return [Evidence(f"S{i}", h.ref, h.kind, h.title, h.text[:1800]) for i, h in enumerate(list(best.values())[:k], 1)]
+            if not h.ref.startswith("record:mail") and qn not in _norm_q(h.text)]
+    out: list[Evidence] = []
+    if hits:
+        best: dict[str, T.Hit] = {}
+        for h in T._rerank(query, hits):
+            best.setdefault(h.ref, h)
+        out = [Evidence(f"S{i}", h.ref, h.kind, h.title, h.text[:1800]) for i, h in enumerate(list(best.values())[:k], 1)]
+    if research:
+        from locus.heuris.arxiv import search as arxiv
+
+        found = []
+        for q in ([research] if isinstance(research, str) else research):
+            found = arxiv(q, n=3, fetch=fetch, raw=True)
+            if found:
+                break
+        for p in found:
+            out.append(Evidence(f"S{len(out) + 1}", p["link"], "paper", f"{p['title']} ({p['authors']}, {p['published'][:4]})",
+                                p["summary"][:1800]))
+    return out
 
 
 ANSWER_SYSTEM = """\
 You answer a question he wrote in the margin while reading, for him to read on his phone.
 Answer HIS question about THAT line: the line is what "this" and "here" point at. Plain words,
 short (at most 150 words), maths in plain text (r = Bf + e), no headings, no em dashes.
-Use ONLY the passages given, under keys S1, S2, ... Name every key you used and quote, word for
+Use ONLY the passages given, under keys S1, S2, ... (his library and notes first, then paper
+abstracts). Name every key you used and quote, word for
 word, the span of each that carries the answer (a sentence or less). If the passages do not
 answer it, say so: answerable false, with why in one sentence. An honest "not answerable from
 these" is worth more than a plausible answer.
@@ -475,7 +493,7 @@ def counts(lib: sqlite3.Connection) -> dict[str, int]:
 # the pass, on the Batch API
 
 def run(conn: sqlite3.Connection, lib: sqlite3.Connection, *, embed=None, submit_new: bool = True,
-        force: bool = False, gate_conn=None, now: datetime | None = None) -> dict:
+        force: bool = False, gate_conn=None, now: datetime | None = None, ask=None) -> dict:
     """Collect answered batches, classify what settled, sync questions, submit what is due."""
     from locus.agent.claude import BatchRequest
     from locus.heuris import derive
@@ -516,11 +534,13 @@ def run(conn: sqlite3.Connection, lib: sqlite3.Connection, *, embed=None, submit
 
     waiting_ans = _waiting(conn, "reading_answer")
     due = [r for r in due_questions(conn, now=now) if str(r["id"]) not in waiting_ans]
+    queries = research_queries(due, ask=ask) if due else {}
     if due:
         reqs, meta = [], {}
         for r in due:
             try:
-                ev = evidence_for(conn, r["question"], r["line"] or r["passage"] or "", embed=embed)
+                ev = evidence_for(conn, r["question"], r["line"] or r["passage"] or "", embed=embed,
+                                  research=queries.get(r["id"]))
             except Exception as e:  # noqa: BLE001 no embedder (laptop without Ollama): try next run
                 rep["note"].append(f"evidence failed: {type(e).__name__}: {e}")
                 break
@@ -538,6 +558,70 @@ def run(conn: sqlite3.Connection, lib: sqlite3.Connection, *, embed=None, submit
             n, note = derive.submit(conn, "reading_answer", ANSWER_MODEL, reqs, meta, estimate=est, force=force)
             rep["submitted"].append(f"{n} questions"), rep["note"].append(note)
     return rep
+
+
+QUERY_MODEL = "claude-haiku-5-5"   # a direct call: full id (the subscription fallback knows it)
+QUERY_SYSTEM = """\
+For each margin question (with the line it was written beside and the document), write an arXiv
+search that would find papers answering it: 2 or 3 key terms, the most specific first (a term may be a short quoted
+phrase), and the arXiv category prefix it belongs to (q-fin, stat, cs, math, physics, econ,
+eess, quant-ph) or "" if unsure. Terms are the subject's own vocabulary ("market impact", "square
+root"), not the question's words ("where", "come from"). Reply with JSON only:
+{"queries": [{"id": 1, "terms": ["..."], "category": "q-fin"}]}"""
+
+
+def _arxiv_query(terms: list, category: str) -> str | None:
+    parts = []
+    for t in terms[:4]:
+        t = re.sub(r'["()]', "", str(t)).strip()
+        if t:
+            parts.append(f'all:"{t}"' if " " in t else f"all:{t}")
+    if not parts:
+        return None
+    cat = re.sub(r"[^a-z-]", "", (category or "").lower())
+    return " AND ".join(parts + ([f"cat:{cat}*" if cat == "quant-ph" else f"cat:{cat}.*"] if cat else []))
+
+
+def relaxed(terms: list, category: str) -> list[str]:
+    """Strict to loose: all the terms, then one fewer at a time, in the category (24 Dec: three
+    quoted phrases AND-ed found nothing for any of three real questions)."""
+    out = []
+    for n in range(min(len(terms), 4), 0, -1):
+        q = _arxiv_query(terms[:n], category)
+        if q and q not in out:
+            out.append(q)
+    words = [w for t in terms[:2] for w in str(t).split()][:3]
+    if len(words) > 1:   # last: the phrases' words, unquoted
+        q = _arxiv_query(words, category)
+        if q and q not in out:
+            out.append(q)
+    return out
+
+
+def research_queries(rows, *, ask=None) -> dict[int, list[str]]:
+    """One small call for every question due: id -> an arXiv query (24 Dec: the raw question
+    "no momentum in Japan??" found papers on particle momentum; AND-ed terms in q-fin find the
+    right ones). Degrades to {} (answers from his library alone)."""
+    from locus.agent import claude
+
+    ask = ask or claude.ask
+    items = "\n".join(f"{r['id']}. \"{r['question']}\" beside \"{(r['line'] or r['passage'] or '')[:200]}\" in {r['doc_title']}"
+                       for r in rows)
+    try:
+        res = ask(items, system=QUERY_SYSTEM, model=QUERY_MODEL, max_tokens=2000)
+        j = json.loads(res.text[res.text.find("{"): res.text.rfind("}") + 1])
+    except Exception as e:  # noqa: BLE001
+        log.warning("research queries failed: %s", e)
+        return {}
+    out = {}
+    for q in j.get("queries", []):
+        try:
+            qq = relaxed(q.get("terms") or [], q.get("category") or "")
+            if qq:
+                out[int(q["id"])] = qq
+        except (TypeError, ValueError, KeyError):
+            continue
+    return out
 
 
 def _waiting(conn: sqlite3.Connection, job: str) -> set[str]:

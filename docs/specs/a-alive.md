@@ -1,6 +1,10 @@
 # Spec A: alive, starting with reading
 
-**State:** draft, for Alec's approval · **Written:** 2026-12-23 · **Runs in:** `claude` (locus-dev)
+**State:** approved 2026-12-24 ("1. a 2. a 3. aa definitely papers outside my library 4. a 5. a
+... 7. a 8. a"), with A-D6 amended in his words: "some sort of answers widget could be cool, with a
+button if I still do not understand it/ want to develop things further and an understood button of
+some sort... And then being able to do the same in the tui as well hopefully. I agree that the
+next brief could be good too" · **Written:** 2026-12-23 · **Runs in:** `claude` (locus-dev)
 **From:** `docs/plan/next-plan.md` phase 3, steps 11, 12 and 17 (14 to 16 follow, see "Not in
 this"), reordered around reading by his words of 22 and 23 Dec:
 
@@ -33,8 +37,9 @@ habit that the flashcards already made.
   list, with why;
 - a question he writes in a margin, on a book, a paper, a brief or lecture notes, is answered from
   his library and research with its sources, or parked and tried again as material arrives,
-  never dropped; the answer appears in Review and in the next brief;
-- an idea he writes comes back to him later, in Review;
+  never dropped; the answer appears in an Answers widget on his phone and an Answers screen in
+  locus-tui, each with Understood and Still unclear, and in the next brief;
+- an idea he writes comes back to him later, in a brief;
 - his phone has a "Tonight's read" widget: the brief and the next chapter;
 - **measured**: over the two weeks after it lands, the evenings with reading marks on the tablet,
   shown on the Activity widget. This is the test of the spec, not the steps ticked.
@@ -78,7 +83,7 @@ habit that the flashcards already made.
 | A-D3 | Research from outside his library | a. yes: papers found through open indexes (arXiv, OpenAlex), cited with their link and abstract; a paper he wants whole is one word to send, as its own PDF · b. his library only |
 | A-D4 | His place in a book | a. the furthest of `lastOpenedPage` and his furthest mark, mapped to the library's chapter; shown as "chapter 5, p. 87" · b. he says where he is |
 | A-D5 | Books not in the library | a. named as next with why, marked "not in your library"; getting it is his (locus never fetches a copy) · b. left off the shelf until he adds the PDF |
-| A-D6 | Where answers go | a. Review (an answer card: his question, the line it was on, the answer and its sources; graded like a card, `f` to say it missed) and the next brief's first part · b. also written back onto the tablet beside the document (later, if wanted) |
+| A-D6 | Where answers go | **Amended 24 Dec:** their own place, on the phone and in locus-tui: an Answers widget and screen, each answer with his question, the line it was on, the answer and its sources, and two buttons, **Understood** (closed; the nightly pass may offer a flashcard from it) and **Still unclear** (a deeper second answer, and it goes to the next learning session's brief to develop it); also the next brief's first part. Not in the flashcard Review. Written back onto the tablet: later, if wanted |
 | A-D7 | The shelf | a. a ledger table in `heuris.db` (his choices are not derived: never dropped, backed up), seeded with Jump's five and the two documents in `/Reading`, changed by the tablet (moving a book to In-Progress or Finished) and by an MCP tool · b. a file in `taxonomy/` |
 | A-D8 | Which book next | a. his order: the one he is in until it is finished; then the next on the shelf that bears most on what he is doing, with why; he can reorder · b. strictly the list's order |
 
@@ -106,10 +111,17 @@ their sources; the gate's reject rate recorded before any threshold is set.
 
 **A3. Moments from what he writes** (the reading part of plan step 11). Each question, idea and
 important mark on a book, a paper, a brief or lecture notes becomes one moment: his words, the
-line it was on, the source pointer, its kind. Answers (A2) and ideas join Review's queue beside
-cards (A-D6): an answer once it exists, an idea after a few days, then on the card schedule.
-**Check:** Review on the phone and in locus-tui shows an answer card for a real question of his,
-and an idea of his from at least a week before.
+line it was on, the source pointer, its kind. An answer (A2) is open until he says Understood or
+Still unclear (A-D6): Understood closes it (and the nightly pass may offer a card from it); Still
+unclear asks for a deeper second answer and puts it in the next learning session's brief. An
+idea is offered again in a brief after some days. MCP `answers` (read-only) and `answer_mark`
+(understood, unclear). **Check:** `answers` on the live server lists real answered questions of
+his; Understood and Still unclear each land and show in the next read.
+
+**A3b. The Answers screen in locus-tui:** the open answers, the question and its line, the
+answer with its sources, Understood and Still unclear on keys from the shared table (spec T's
+pending rule: held on screen until the server shows it). **Check:** drawn against live data; a
+key lands on the server.
 
 **A4. The brief, version 1** (plan step 17). Written each afternoon (A-D1) from: the answers
 ready (A2), his live projects and learning goals (briefs and facts), his recent moments (A3),
@@ -125,9 +137,11 @@ captured with their passage; they become moments (A3), questions on it are answe
 idea raised in a brief that he marked is offered again later. **Check:** a mark he makes on a
 brief appears as a moment the next day, and a question on it is answered or parked.
 
-**A6. Tonight's read on the phone.** MCP `tonight` (read-only: today's brief, its parts, the next
-chapter of his book) and an iPhone widget beside Review, through the iphone-widget-builder skill.
-**Check:** the widget's checker passes on real output; he places it (needs him).
+**A6. The phone: Answers and Tonight's read.** An Answers widget (the open-questions widget he
+asked for, fact:623): his question, the answer, Understood and Still unclear, through
+`answers` and `answer_mark`. MCP `tonight` (read-only: today's brief, its parts, the next chapter
+of his book) and a Tonight's read widget beside Review. Both through the iphone-widget-builder
+skill. **Check:** each widget's checker passes on real output; he places them (needs him).
 
 **A7. The measure.** Reading joins the Activity widget as its own kind (evenings with marks on
 the tablet), and `locus status` notes a brief that failed to arrive. **Check:** two weeks after
@@ -152,7 +166,6 @@ A4 lands, the count of evenings with reading, read with him.
   profiles beyond learning (step 16): next in phase 3, a spec of their own after this one, once
   A shows what the moments look like in use.
 - Answers written back onto the tablet (A-D6 b): later, if he wants it.
-- The open-questions widget (fact:623): it needs A2 and A3, and follows them.
 - The reading line widget: after A5.
 - Fetching books: never.
 

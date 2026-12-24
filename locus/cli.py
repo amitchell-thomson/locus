@@ -528,7 +528,7 @@ def cmd_reading(args) -> None:
                     return
                 for b in e["books"]:
                     print(f"{b['id']:>3} {b['state']:<8} {b['title']}" + (f" ({b['author']})" if b["author"] else "")
-                          + f": {b['where']}" + ("" if b["in_library"] else " [not in your library]"))
+                          + f": {b['where']}")
                 if e["next_line"]:
                     print(e["next_line"])
             elif args.what == "answers":

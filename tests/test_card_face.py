@@ -56,7 +56,7 @@ def test_a_formula_becomes_outlines_in_its_own_box():
 def test_a_formula_that_will_not_typeset_falls_back_to_its_source(tmp_path, monkeypatch):
     monkeypatch.setattr(F, "svg_of", lambda src, display=False: None)
     face = F.face("so $\\nonsense{x}$ holds", "fixed-income", cache=tmp_path)
-    assert face == [["t", "so "], ["t", "\\nonsense{x}"], ["t", " holds"]]
+    assert face == [["t", ["so "]], ["t", ["\\nonsense{x}"]], ["t", [" ", "holds"]]]
 
 
 def test_maths_is_cached_by_its_source(tmp_path, monkeypatch):

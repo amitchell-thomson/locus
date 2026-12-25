@@ -21,7 +21,8 @@ calls a model.
 
 The face, per text: a list of segments,
 
-- `["t", text]`: words;
+- `["t", [word, ...]]`: words, each with the space after it (the widget wraps them into lines
+  itself, so it is sent words rather than sentences it would have to cut);
 - `["c", [[token, key], ...]]`: inline code;
 - `["m", w, h, b, [path, ...], src, display]`: maths, w x h in em (of the 10 pt it was set in),
   b the baseline from the top, paths of at most `MAX_STEPS` steps each. A path is steps, each its
@@ -332,12 +333,16 @@ def maths(src: str, display: bool = False, *, cache: Path | None = None) -> dict
 
 # --- the face --------------------------------------------------------------------------------------
 
+def words(s: str) -> list[str]:
+    return re.findall(r"\S+\s*|\s+", s)
+
+
 def face(text: str, track: str = "", *, cache: Path | None = None) -> list:
     out: list = []
     lang = lang_for(track)
     for p in parse(text or ""):
         if p[0] == "t":
-            out.append(["t", p[1]])
+            out.append(["t", words(p[1])])
         elif p[0] == "c":
             out.append(["c", tokens(p[1], lang)])
         elif p[0] == "k":
@@ -348,7 +353,7 @@ def face(text: str, track: str = "", *, cache: Path | None = None) -> list:
             if got:
                 out.append(["m", got["w"], got["h"], got["b"], got["paths"], p[1], p[2]])
             else:
-                out.append(["t", p[1]])
+                out.append(["t", words(p[1])])
     return out
 
 

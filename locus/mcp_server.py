@@ -919,9 +919,9 @@ def _register_learning(tool) -> None:
         In a card's text, `code` and fenced blocks are code and $...$ is LaTeX maths. Pass a
         card's `changed` back to `learning_review` as `seen`. With stats=true, the statistics
         too (today, streak, heat: a year of reviews per day, forecast: 30 days of cards due,
-        stages per track, retention). With faces=true each card also has `face`: its prompt and
-        answer cut into words, coloured code tokens and typeset maths outlines, for the phone
-        widget (`locus/heuris/card_face.py`).
+        stages per track, retention). With faces=true each card has `face` in place of its prompt,
+        answer and quote: prompt and answer cut into words, coloured code tokens and typeset maths
+        outlines, for the phone widget (`locus/heuris/card_face.py`).
 
         Args:
             limit: at most this many cards (the queue's counts are always whole).
@@ -934,8 +934,9 @@ def _register_learning(tool) -> None:
             if faces:
                 from locus.heuris import card_face as CF
 
-                for card in cards:
-                    card["face"] = CF.card_face(card["prompt"], card["answer"], card["track"])
+                for card in cards:   # the face holds the text: sent once, to keep the widget's 64 KB
+                    card["face"] = CF.card_face(card.pop("prompt"), card.pop("answer"), card["track"])
+                    card.pop("quote", None)
             out = {"today": e["today"], "relearn_gap": e["relearn_gap"], "cards": cards,
                    "total": len(e["cards"]), "new_waiting": e["new_waiting"], "summary": e["stats"]["today"]}
             if stats:

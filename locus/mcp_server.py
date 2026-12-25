@@ -878,7 +878,13 @@ def _register_learning(tool) -> None:
         or met for the first time. One idea each; recall, not recognition; why/when over what;
         his own confusion as the prompt where there was one; code: "predict the output" or "what
         is wrong here"; maths: the set-up, not the number. The answer must be right: a wrong
-        answer drilled is worse than none. A duplicate on the track is refused.
+        answer drilled is worse than none. A duplicate on the track is refused; a card close to
+        one already in the goal is written and named in the reply: ask him whether it is a new
+        point. Mark up for the phone, which draws it: `code` in backticks (a block in ``` fences,
+        with its language), every formula, symbol and subscript as LaTeX in $...$ ($D_2$, not D_2;
+        $$...$$ for one on its own line), \$ for a dollar sign. Plain words otherwise, and each
+        card must make sense on its own, months later, with no session to hand (no "invariant 5",
+        no "list 1").
 
         Args:
             goal: interview-prep, cpp-oxdaq, quast.
@@ -905,21 +911,32 @@ def _register_learning(tool) -> None:
             return json.dumps(V.due_summary(c))
 
     @tool(read_only=True)
-    def learning_queue(limit: int = 30, stats: bool = False) -> str:
-        """Today's Review queue as JSON: due cards first (failed-today last), then today's new
-        cards (about 20 a day). Each card: {id, goal, track, topic_title, prompt, answer, moment,
-        quote (his words at the moment it came from), is_new, interval, due, changed}. Pass a
+    def learning_queue(limit: int = 30, stats: bool = False, faces: bool = False) -> str:
+        """Today's Review queue as JSON: due cards first (most at risk of being forgotten first,
+        failed-today last), then today's new cards (about 20 a day). Each card: {id, goal, track,
+        topic_title, prompt, answer, moment, quote (his words at the moment it came from), is_new,
+        interval, due, changed, next: days each grade would give, {"1": 0, "2": hard, "3": good}}.
+        In a card's text, `code` and fenced blocks are code and $...$ is LaTeX maths. Pass a
         card's `changed` back to `learning_review` as `seen`. With stats=true, the statistics
         too (today, streak, heat: a year of reviews per day, forecast: 30 days of cards due,
-        stages per track, retention).
+        stages per track, retention). With faces=true each card also has `face`: its prompt and
+        answer cut into words, coloured code tokens and typeset maths outlines, for the phone
+        widget (`locus/heuris/card_face.py`).
 
         Args:
             limit: at most this many cards (the queue's counts are always whole).
             stats: include the statistics.
+            faces: include each card's typeset face.
         """
         with _conn() as c:
             e = V.export(c)
-            out = {"today": e["today"], "relearn_gap": e["relearn_gap"], "cards": e["cards"][:max(0, limit)],
+            cards = e["cards"][:max(0, limit)]
+            if faces:
+                from locus.heuris import card_face as CF
+
+                for card in cards:
+                    card["face"] = CF.card_face(card["prompt"], card["answer"], card["track"])
+            out = {"today": e["today"], "relearn_gap": e["relearn_gap"], "cards": cards,
                    "total": len(e["cards"]), "new_waiting": e["new_waiting"], "summary": e["stats"]["today"]}
             if stats:
                 out["stats"] = e["stats"]

@@ -30,7 +30,7 @@ from __future__ import annotations
 import difflib
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
 from pydantic import BaseModel, Field
@@ -205,12 +205,46 @@ class CardIn(BaseModel):
 class Written:
     ids: list[int]
     refused: list[str]
+    near: list[str] = field(default_factory=list)
 
     def line(self, noun: str) -> str:
         s = f"{len(self.ids)} {noun}(s) recorded" + (f" (ids {', '.join(map(str, self.ids))})" if self.ids else "")
         if self.refused:
             s += f"; {len(self.refused)} refused: " + "; ".join(self.refused)
+        if self.near:
+            s += ("; close to an existing card, so check with him that each is a new point (suspend or "
+                  "merge if not): " + "; ".join(self.near))
         return s + "."
+
+
+# Near duplicates (25 Dec). The exact check below caught none of the deck's seven duplicate pairs:
+# they were reworded, or on another track of the goal (an enum class printed, on C++ coding and on
+# C++ compilation). Word overlap of prompt and answer, measured over the live deck's 7,023 pairs in
+# one goal: the seven true duplicates scored 0.27 to 0.41; 4 other pairs scored over 0.27 (a
+# deliberate pair, & and *, at 0.48). So it WARNS at 0.27, never refuses.
+NEAR = 0.27
+_STOP = frozenset("a an the of to in on and or is are what why how does do when which with for it its this that be "
+                  "by as at from your you not no so if than then each can".split())
+
+
+def _words(s: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9_+]+", _norm(s)) if w not in _STOP and len(w) > 1}
+
+
+def near_cards(conn: sqlite3.Connection, goal: str, prompt: str, answer: str, *,
+               skip: int | None = None) -> list[tuple[int, float, str]]:
+    """Cards of the goal whose words overlap this one's by NEAR or more: (id, overlap, prompt)."""
+    mine = _words(f"{prompt} {answer}")
+    out = []
+    for cid, p, a in conn.execute("SELECT id, prompt, answer FROM cards WHERE goal=? AND state NOT IN "
+                                  "('deleted', 'suspended')", (goal,)):
+        if cid == skip:
+            continue
+        theirs = _words(f"{p} {a}")
+        j = len(mine & theirs) / max(1, len(mine | theirs))
+        if j >= NEAR:
+            out.append((cid, round(j, 2), p))
+    return sorted(out, key=lambda x: -x[1])
 
 
 def observe(conn: sqlite3.Connection, goal: str, items: list[ObservationIn | dict], *,
@@ -274,6 +308,7 @@ def add_cards(conn: sqlite3.Connection, goal: str, items: list[CardIn | dict], *
         except RecordError as e:
             out.refused.append(f"{c.prompt[:40]!r}: {e}")
             continue
+        close = near_cards(conn, goal, c.prompt, c.answer)
         now = _now()
         with conn:
             cur = conn.execute(
@@ -282,6 +317,7 @@ def add_cards(conn: sqlite3.Connection, goal: str, items: list[CardIn | dict], *
                 (goal, tr, tid, c.prompt.strip(), c.answer.strip(), m, _session_ref(session, ref, machine),
                  session, obs, origin, now, now))
         out.ids.append(cur.lastrowid)
+        out.near += [f"card:{cur.lastrowid} {c.prompt[:40]!r} is close to card:{i} {p[:40]!r}" for i, _, p in close[:2]]
     return out
 
 

@@ -4,7 +4,7 @@
 //! The server owns the schedule (`locus/heuris/review.py`); this side holds a session. The queue
 //! is read once (`locus review --json`, one ssh call) and cards are shown from it locally; each
 //! grade leaves on a worker thread and is held as pending until the server answers (spec T's
-//! rule, R-D4), so there is no ssh wait between cards. A card failed (1) goes back into the
+//! rule, R-D7), so there is no ssh wait between cards. A card failed (1) goes back into the
 //! session `relearn_gap` cards later, as the server put it back into today's queue. A refusal
 //! ("already graded", on the phone meanwhile) says why in the footer and drops the card.
 //!
@@ -47,6 +47,20 @@ pub struct Card {
     pub changed: String,
     #[serde(default)]
     pub is_new: bool,
+    /// The days each grade would give, as the server's scheduler (FSRS, R-D7) works them out:
+    /// `{"1": 0, "2": hard, "3": good}`. Missing from an older server's queue.
+    #[serde(default)]
+    pub next: std::collections::BTreeMap<String, f64>,
+}
+
+impl Card {
+    /// The interval grade `g` gives: the server's, else the SM-2 estimate below.
+    pub fn next_days(&self, g: u8) -> f64 {
+        self.next
+            .get(&g.to_string())
+            .copied()
+            .unwrap_or_else(|| next_interval(self.interval, self.ease, self.reps, g))
+    }
 }
 
 fn ease0() -> f64 {
@@ -154,9 +168,8 @@ pub fn fetch() -> Result<Export, String> {
     serde_json::from_str(&said).map_err(|e| format!("unreadable review: {e}"))
 }
 
-/// SM-2 with three grades, as `locus/heuris/review.py` `schedule` computes it: the interval a
-/// grade would give, in days, for the hint under the card. Kept in step with the server by a
-/// test on the same cases.
+/// SM-2 with three grades, the server's scheduler before FSRS (R-D7, 25 Dec): only a fallback
+/// for a queue that carries no `next` (an older server). The server's numbers win.
 pub fn next_interval(interval: f64, ease: f64, reps: u32, grade: u8) -> f64 {
     match grade {
         1 => 0.0,

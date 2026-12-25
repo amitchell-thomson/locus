@@ -1,4 +1,4 @@
-"""Spec R, R1: the Review engine (queue, SM-2 grades, undo, statistics)."""
+"""Spec R, R1: the Review engine (queue, FSRS grades (R-D7), undo, statistics)."""
 
 from __future__ import annotations
 
@@ -45,17 +45,54 @@ def _at(d: date, hour=12) -> datetime:
     return datetime(d.year, d.month, d.day, hour, tzinfo=timezone.utc).astimezone()
 
 
-def test_the_schedule_is_sm2_with_three_grades():
-    # new: good 1 day, then 3, then x ease; hard x1.2; again back to today, lapse once graduated
-    assert V.schedule(0, 2.5, 0, 0, 3) == (1.0, 2.5, 1, 0)
-    assert V.schedule(1, 2.5, 1, 0, 3) == (3.0, 2.5, 2, 0)
-    assert V.schedule(3, 2.5, 2, 0, 3) == (8.0, 2.5, 3, 0)
-    assert V.schedule(10, 2.5, 3, 0, 2) == (12.0, 2.35, 4, 0)
-    assert V.schedule(0, 2.5, 0, 0, 2) == (1.0, 2.35, 1, 0)
-    assert V.schedule(10, 2.5, 3, 0, 1) == (0.0, 2.3, 0, 1)
-    assert V.schedule(0, 2.5, 0, 0, 1) == (0.0, 2.5, 0, 0)          # a new card failing is no lapse
-    assert V.schedule(10, 1.35, 3, 0, 1)[1] == V.EASE_MIN             # ease floor
-    assert V.schedule(1, 1.3, 3, 0, 3)[0] == 2.0                      # always at least a day more
+def test_the_schedule_is_fsrs():
+    """R-D7 (25 Dec): FSRS-5 with its default parameters."""
+    # a new card: again today, hard 1 day, good 3 (SM-2 gave both 1)
+    assert V.intervals(None, None, 0) == {1: 0, 2: 1, 3: 3}
+    s, d = V.memory(None, None, 0, 3)
+    assert (round(s, 3), round(d, 2)) == (3.173, 5.28)
+    # at 90% retention the interval is the stability
+    assert V.interval(10.0) == 10 and V.retrievability(10, 10) == pytest.approx(0.9)
+    # remembered on time, a card grows; good more than hard; good is always a day past hard
+    nxt = V.intervals(s, d, 3)
+    assert 3 < nxt[2] < nxt[3]
+    # remembered when nearly forgotten grows more than remembered early
+    assert V.memory(s, d, 6, 3)[0] > V.memory(s, d, 1, 3)[0]
+    # forgetting cuts stability and raises difficulty; easy lowers it
+    s2, d2 = V.memory(s, d, 3, 1)
+    assert s2 < s and d2 > d and V.memory(s, d, 3, 4)[1] < d
+    assert 1 <= V.memory(1, 10, 1, 1)[1] <= 10
+
+
+def test_old_grades_are_replayed_through_fsrs(conn):
+    (cid,) = _cards(conn, "cpp-oxdaq", "python-data-model", 1)
+    V.grade(conn, cid, 3, today=DAY, now=_at(DAY))
+    with conn:   # as an SM-2 card would look: graded, with no FSRS memory stored
+        conn.execute("UPDATE cards SET stability = NULL, difficulty = NULL WHERE id = ?", (cid,))
+    s, d, last = V._memory(conn, cid)
+    assert round(s, 3) == 3.173 and last
+    assert V.next_intervals(conn, cid, DAY + timedelta(days=3))[3] > 3
+
+
+def test_a_leech_is_sent_back_to_be_reworded(conn):
+    (cid,) = _cards(conn, "cpp-oxdaq", "python-data-model", 1)
+    day = DAY
+    for k in range(V.LEECH):
+        V.grade(conn, cid, 3, today=day, now=_at(day))
+        day += timedelta(days=int(V._image(conn, cid)["interval_days"]))
+        g = V.grade(conn, cid, 1, today=day, now=_at(day, 13))
+    assert g.leech and "forgotten" in g.line()
+    img = V._image(conn, cid)
+    assert img["state"] == "rework" and "leech" in img["note"]
+    V.undo(conn, cid)
+    assert V._image(conn, cid)["state"] == "active"
+
+
+def test_due_cards_most_at_risk_come_first(conn):
+    a, b = _cards(conn, "cpp-oxdaq", "python-data-model", 2)
+    V.grade(conn, a, 3, today=DAY - timedelta(days=30), now=_at(DAY - timedelta(days=30)))
+    V.grade(conn, b, 3, today=DAY - timedelta(days=4), now=_at(DAY - timedelta(days=4)))
+    assert [c.id for c in V.queue(conn, DAY)["due"]] == [a, b]
 
 
 def test_twenty_new_a_day_alternating_goals_and_a_grade_introduces(conn):
@@ -67,11 +104,11 @@ def test_twenty_new_a_day_alternating_goals_and_a_grade_introduces(conn):
     assert goals[:4] == ["cpp-oxdaq", "interview-prep", "cpp-oxdaq", "interview-prep"]
     assert set(b) <= {c.id for c in q["new"]}
     g = V.grade(conn, a[0], 3, today=DAY)
-    assert (g.interval, g.due, g.again) == (1.0, "2026-12-22", False)
+    assert (g.interval, g.due, g.again) == (3.0, "2026-12-24", False)
     q = V.queue(conn, DAY)
     assert len(q["new"]) == 19 and not q["due"]                     # one used of today's twenty
-    # tomorrow it is due, and the day's new cards are twenty again
-    q2 = V.queue(conn, DAY + timedelta(days=1))
+    # in three days it is due, and the day's new cards are twenty again
+    q2 = V.queue(conn, DAY + timedelta(days=3))
     assert [c.id for c in q2["due"]] == [a[0]] and len(q2["new"]) == 20
 
 
@@ -140,7 +177,7 @@ def test_rework_sends_a_card_back_and_a_rewrite_returns_it_new(conn):
 
 def test_act_parses_what_the_cli_and_the_tool_send(conn):
     (cid,) = _cards(conn, "cpp-oxdaq", "python-data-model", 1)
-    assert "next in 1 day" in V.act(conn, cid, "3")
+    assert "next in 3 days" in V.act(conn, cid, "3")
     assert "undone" in V.act(conn, cid, "undo")
     with pytest.raises(V.ReviewError, match="unknown action"):
         V.act(conn, cid, "bury")
@@ -161,7 +198,7 @@ def test_stats_heat_streak_forecast_stages_and_retention(conn):
     V.grade(conn, fi, 3, today=DAY, now=_at(DAY))
     s = V.stats(conn, DAY)
     assert s["streak"] == 4 and s["today"]["done"] == 1 and s["today"]["new_seen"] == 1
-    assert sum(s["forecast"]) == 2 and s["forecast"][1] == 1      # fi tomorrow
+    assert sum(s["forecast"]) == 2 and s["forecast"][3] == 1      # fi in three days
     py = next(r for r in s["stages"] if r["track"] == "python-data-model")
     assert (py["new"], py["young"]) == (3, 1)
     assert s["totals"]["new"] == 3
@@ -225,3 +262,17 @@ def test_the_mcp_tools_are_marked_for_the_phone_and_grade_through(tmp_path, monk
     assert tools["activity"].annotations.readOnlyHint is True
     a = call("activity", {"days": 30})
     assert a["days"] == 30 and a["learn"][-1] >= 1 and a["level"][-1] >= 1
+
+
+def test_a_reworded_duplicate_is_flagged_when_written(conn):
+    w = R.add_cards(conn, "interview-prep", [{"track": "fixed-income", "moment": "question",
+                                             "prompt": "What do 'par' and 'par rate' mean for a bond?",
+                                             "answer": "Par means price equals notional. The par rate is the coupon at which the price is the notional."}])
+    w2 = R.add_cards(conn, "interview-prep", [{"track": "fixed-income", "moment": "question",
+                                              "prompt": "What do 'par' and 'par rate' mean, and is a par rate on the zero curve?",
+                                              "answer": "Par: price equals notional (1). Par rate: the coupon that makes the price par. Not a zero rate."},
+                                             {"track": "fixed-income", "moment": "question",
+                                              "prompt": "Why is a floating-rate note worth 1 at a reset?",
+                                              "answer": "It pays the reset rate and is discounted at it."}])
+    assert len(w2.ids) == 2 and len(w2.near) == 1 and f"card:{w.ids[0]}" in w2.near[0]
+    assert "close to an existing card" in w2.line("card")

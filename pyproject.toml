@@ -20,6 +20,8 @@ dependencies = [
     # Image handling for the figures pipeline (step 11): downscale guard at generation/MCP.
     # (python-pptx already pulls pillow transitively; declared direct because we import PIL.)
     "pillow>=10.0",
+    # Review cards' code, coloured for the phone widget (locus/heuris/card_face.py).
+    "pygments>=2.17",
 ]
 
 [project.optional-dependencies]

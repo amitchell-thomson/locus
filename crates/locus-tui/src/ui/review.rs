@@ -9,7 +9,7 @@
 //! are `crate::review`'s.
 
 use crate::app::App;
-use crate::review::{Card, Export, Input, next_interval, span};
+use crate::review::{Card, Export, Input, span};
 use crate::ui::widgets::*;
 use crate::ui::{esc_back, frame, title, truncate};
 use locus_theme::{SEP, c, glyph};
@@ -277,7 +277,7 @@ fn card_foot(card: &Card, app: &App, w: u16) -> Vec<Line<'static>> {
     }
     let mut g = vec![Span::raw("  ")];
     for (k, name, col) in [(1u8, "again", "red"), (2, "hard", "peach"), (3, "good", "green")] {
-        let ivl = next_interval(card.interval, card.ease, card.reps, k);
+        let ivl = card.next_days(k);
         g.push(Span::styled(format!("{k} "), bold(st(col))));
         g.push(Span::styled(format!("{name} "), st("text")));
         g.push(Span::styled(format!("{}  ", span(ivl)), dim()));

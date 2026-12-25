@@ -5,14 +5,30 @@ visualisation". The cards and their scheduling columns are `learning_record`'s (
 `card_reviews`, both in the ledger: `backup.LEDGER_TABLES`); this module is the only thing that
 moves them.
 
-**The scheduler (R-D1)** is SM-2 as Anki runs it, at the grain of a day, with three grades:
+**The scheduler (R-D1, replaced 25 Dec by R-D7)** is FSRS-5, the model Anki itself has shipped
+since 23.10, with its published default parameters. His words (25 Dec): "the anki algorithm could
+be more intelligent". SM-2 (2018 Anki) gave a new card the same day for Hard and Good, and grew
+every card by one ease factor whatever its history; he had pressed Hard on 40 of his first 117
+grades. FSRS keeps two numbers per card:
+
+- stability S: the days until his chance of recalling it falls to 90%;
+- difficulty D: 1 to 10, how hard the card is for him, moved by every grade.
+
+Each grade updates S from how likely he was to recall the card when he saw it (retrievability R,
+from the days since its last review): a card remembered when it was nearly forgotten grows
+most. The next interval is the day R falls to `RETENTION` (90%), which at 90% is S itself.
 
 - 1 again: the card goes back into TODAY's queue (`due` today, interval 0) and the screen shows it
-  again a few cards later; a card that had graduated counts a lapse and loses 0.2 ease.
-- 2 hard: interval x1.2 (at least one day more), ease -0.15; a new card waits one day.
-- 3 good: first 1 day, second 3, then interval x ease (at least one day more).
-- Ease never falls below 1.3. No fuzz: the schedule is deterministic, so it is testable and a
-  surprise is always a bug. `reps` counts successes since the last fail (SM-2's `n`).
+  again a few cards later; a card that had graduated counts a lapse. Its stability falls.
+- 2 hard / 3 good: next in `interval(S)` days; Good is always at least a day after Hard.
+- A card forgotten `LEECH` times is a leech (Anki's word): it is sent back to be reworded with a
+  note, since drilling a card that will not stick wastes the time a better card would save.
+- Reviews the same day (a failed card shown again) use FSRS's short-term rule.
+- No fuzz: the schedule is deterministic, so it is testable and a surprise is always a bug.
+  `reps` counts successes since the last fail. `ease` is SM-2's and is no longer moved.
+
+A card graded before R-D7 has no stability yet: its grades are replayed through FSRS the first
+time it is needed (`_memory`), so its history counts.
 
 **New cards (R-D2)**: `NEW_PER_DAY` a day, oldest first, taking goals in turn so one track does
 not take the day. A card becomes `active` (and `introduced` that day) at its first grade, so a
@@ -37,15 +53,21 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import asdict, dataclass
+import math
 from datetime import date, datetime, timedelta, timezone
 
 from locus.heuris import learning_record as R
 
 NEW_PER_DAY = 20
-EASE_MIN = 1.3
-EASE_START = 2.5
-HARD_FACTOR = 1.2
-FIRST_GOOD, SECOND_GOOD = 1, 3
+EASE_START = 2.5          # SM-2's, kept in the column for the cards' history; FSRS does not move it
+# FSRS-5's default parameters (open-spaced-repetition, as Anki ships them). With a few hundred of
+# his own reviews they could be fitted to him; until then the defaults are the population's.
+W = (0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925,
+     1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621)
+DECAY, FACTOR = -0.5, 19 / 81
+RETENTION = 0.9           # the chance of recall each interval aims for
+MAX_INTERVAL = 3650
+LEECH = 4                 # lapses before a card is sent back to be reworded
 MATURE_DAYS = 21          # Anki's line between young and mature
 FORECAST_DAYS = 30
 HEAT_DAYS = 365
@@ -66,10 +88,14 @@ def ensure(conn: sqlite3.Connection) -> None:
     every older row stays valid and nothing is rebuilt; the ledger is never dropped)."""
     R.ensure(conn)
     have = {r[1] for r in conn.execute("PRAGMA table_info(card_reviews)")}
+    cards = {r[1] for r in conn.execute("PRAGMA table_info(cards)")}
     with conn:
         for col, decl in (("before", "TEXT"), ("took_ms", "INTEGER"), ("kind", "TEXT NOT NULL DEFAULT 'grade'")):
             if col not in have:
                 conn.execute(f"ALTER TABLE card_reviews ADD COLUMN {col} {decl}")
+        for col in ("stability", "difficulty"):     # R-D7: FSRS's memory of each card
+            if col not in cards:
+                conn.execute(f"ALTER TABLE cards ADD COLUMN {col} REAL")
 
 
 def _stamp(now: datetime | None = None) -> str:
@@ -83,7 +109,7 @@ def _local_day(at: str) -> date:
 # --- the queue -------------------------------------------------------------------------------------
 
 _CARD_COLS = ("c.id, c.goal, c.track, c.topic, t.title, c.prompt, c.answer, c.moment, c.source, c.state, "
-              "c.interval_days, c.ease, c.reps, c.lapses, c.due, c.changed, o.quote")
+              "c.interval_days, c.ease, c.reps, c.lapses, c.due, c.changed, o.quote, c.stability, c.difficulty")
 
 
 @dataclass
@@ -105,6 +131,8 @@ class Card:
     due: str | None
     changed: str
     quote: str | None       # his words at the moment it came from (only once checked as his)
+    stability: float | None = None
+    difficulty: float | None = None
 
     @property
     def is_new(self) -> bool:
@@ -154,6 +182,15 @@ def queue(conn: sqlite3.Connection, today: date | None = None, *, new_per_day: i
     today = today or date.today()
     t = today.isoformat()
     due = _cards(conn, "c.state = 'active' AND c.due <= ? ORDER BY c.due, c.interval_days = 0, c.id", (t,))
+    # Most at risk first (lowest chance of recall now), failed-today cards last: an overdue
+    # backlog is then worked from the cards about to be lost, as Anki's FSRS order does.
+    last = _last_reviews(conn)
+    def risk(c: Card) -> tuple:
+        if c.interval == 0:
+            return (1, 0.0, c.id)
+        s_ = c.stability or max(1.0, c.interval)
+        return (0, retrievability(_elapsed(last.get(c.id), today), s_), c.id)
+    due.sort(key=risk)
     room = max(0, new_per_day - introduced_today(conn, today))
     waiting = _cards(conn, "c.state = 'new' ORDER BY c.created, c.id")
     new = _interleave(waiting)[:room]
@@ -162,27 +199,85 @@ def queue(conn: sqlite3.Connection, today: date | None = None, *, new_per_day: i
 
 # --- grading ---------------------------------------------------------------------------------------
 
-def schedule(interval: float, ease: float, reps: int, lapses: int, grade: int) -> tuple[float, float, int, int]:
-    """SM-2, three grades (R-D1). Returns (interval in days, ease, reps, lapses)."""
-    if grade == 1:
-        return 0.0, (max(EASE_MIN, ease - 0.2) if reps > 0 or interval >= 1 else ease), 0, \
-            lapses + (1 if interval >= 1 else 0)
-    if grade == 2:
-        ivl = 1.0 if reps == 0 else float(max(interval + 1, round(interval * HARD_FACTOR)))
-        return ivl, max(EASE_MIN, ease - 0.15), reps + 1, lapses
-    if grade == 3:
-        if reps == 0:
-            ivl = float(FIRST_GOOD)
-        elif reps == 1:
-            ivl = float(max(SECOND_GOOD, interval + 1))
+def retrievability(days: float, stability: float) -> float:
+    """FSRS's forgetting curve: the chance of recall `days` after a review."""
+    return (1 + FACTOR * max(0.0, days) / max(stability, 0.01)) ** DECAY
+
+
+def interval(stability: float) -> int:
+    """Days until the chance of recall falls to RETENTION (at 90% this is the stability)."""
+    days = stability / FACTOR * (RETENTION ** (1 / DECAY) - 1)
+    return int(min(MAX_INTERVAL, max(1, round(days))))
+
+
+def _clamp_d(d: float) -> float:
+    return min(10.0, max(1.0, d))
+
+
+def _d0(g: int) -> float:
+    return _clamp_d(W[4] - math.exp(W[5] * (g - 1)) + 1)
+
+
+def memory(s: float | None, d: float | None, elapsed: int, g: int) -> tuple[float, float]:
+    """One grade through FSRS-5: (stability, difficulty) after grade g (1 again .. 4 easy),
+    `elapsed` whole days after the last review. A card with no memory yet starts from g."""
+    if s is None or d is None:
+        return W[g - 1], _d0(g)
+    d2 = d + (-W[6] * (g - 3)) * (10 - d) / 9
+    d2 = _clamp_d(W[7] * _d0(4) + (1 - W[7]) * d2)
+    if elapsed <= 0:
+        s2 = s * math.exp(W[17] * (g - 3 + W[18]))
+    else:
+        r = retrievability(elapsed, s)
+        if g == 1:
+            s2 = min(W[11] * d ** -W[12] * ((s + 1) ** W[13] - 1) * math.exp(W[14] * (1 - r)),
+                     s / math.exp(W[17] * W[18]))
         else:
-            ivl = float(max(interval + 1, round(interval * ease)))
-        return ivl, ease, reps + 1, lapses
-    raise ReviewError(f"grade {grade!r}: 1 again, 2 hard or 3 good")
+            s2 = s * (1 + math.exp(W[8]) * (11 - d) * s ** -W[9] * (math.exp(W[10] * (1 - r)) - 1)
+                      * (W[15] if g == 2 else 1) * (W[16] if g == 4 else 1))
+    return max(0.01, s2), d2
+
+
+def intervals(s: float | None, d: float | None, elapsed: int) -> dict[int, int]:
+    """What each grade would give, in days (0: again today). For the buttons' labels."""
+    hard = interval(memory(s, d, elapsed, 2)[0])
+    good = max(hard + 1, interval(memory(s, d, elapsed, 3)[0]))
+    return {1: 0, 2: hard, 3: good}
+
+
+def _elapsed(last: str | None, today: date) -> int:
+    return 0 if not last else max(0, (today - _local_day(last)).days)
+
+
+def _last_reviews(conn: sqlite3.Connection) -> dict[int, str]:
+    return dict(conn.execute("SELECT card, MAX(at) FROM card_reviews WHERE kind = 'grade' AND grade > 0 "
+                             "GROUP BY card"))
+
+
+def _memory(conn: sqlite3.Connection, cid: int) -> tuple[float | None, float | None, str | None]:
+    """The card's (stability, difficulty, last review). A card graded before R-D7 has its grades
+    replayed through FSRS, in order, so its history counts."""
+    row = conn.execute("SELECT stability, difficulty FROM cards WHERE id = ?", (cid,)).fetchone()
+    grades = conn.execute("SELECT at, grade FROM card_reviews WHERE card = ? AND kind = 'grade' AND grade > 0 "
+                          "ORDER BY at, id", (cid,)).fetchall()
+    last = grades[-1][0] if grades else None
+    if row and row[0] is not None:
+        return row[0], row[1], last
+    s = d = None
+    prev: str | None = None
+    for at, g in grades:
+        s, d = memory(s, d, _elapsed(prev, _local_day(at)), min(4, max(1, g)))
+        prev = at
+    return s, d, last
+
+
+def next_intervals(conn: sqlite3.Connection, cid: int, today: date) -> dict[int, int]:
+    s, d, last = _memory(conn, cid)
+    return intervals(s, d, _elapsed(last, today))
 
 
 _IMAGE = ("state", "introduced", "due", "interval_days", "ease", "reps", "lapses", "note", "prompt", "answer",
-          "changed")
+          "changed", "stability", "difficulty")
 
 
 def _image(conn: sqlite3.Connection, cid: int) -> dict:
@@ -206,8 +301,11 @@ class Graded:
     again: bool          # failed: show it again later in this session
     changed: str
     review: int
+    leech: bool = False  # forgotten LEECH times: sent back to be reworded
 
     def line(self) -> str:
+        if self.leech:
+            return f"card:{self.card} forgotten {LEECH} times: sent back to be reworded"
         if self.again:
             return f"card:{self.card} again: back in today's queue"
         days = int(self.interval)
@@ -224,19 +322,30 @@ def grade(conn: sqlite3.Connection, cid: int, g: int, *, seen: str | None = None
     _check_seen(img, seen)
     if g not in (1, 2, 3):
         raise ReviewError(f"grade {g!r}: 1 again, 2 hard or 3 good")
-    ivl, ease, reps, lapses = schedule(img["interval_days"], img["ease"], img["reps"], img["lapses"], g)
+    s0, d0, last = _memory(conn, cid)
+    s1, d1 = memory(s0, d0, _elapsed(last, today), g)
+    if g == 1:
+        ivl = 0.0
+        lapses = img["lapses"] + (1 if img["interval_days"] >= 1 else 0)
+        reps = 0
+    else:
+        ivl = float(intervals(s0, d0, _elapsed(last, today))[g])
+        lapses, reps = img["lapses"], img["reps"] + 1
+    leech = g == 1 and lapses >= LEECH and img["lapses"] < LEECH
+    state = "rework" if leech else "active"
+    note = f"forgotten {LEECH} times in Review (a leech): reword it, split it or drop it" if leech else img["note"]
     due = (today + timedelta(days=int(ivl))).isoformat()
     stamp = _stamp(now)
     with conn:
         conn.execute(
-            "UPDATE cards SET state='active', introduced=COALESCE(introduced, ?), due=?, interval_days=?, ease=?, "
-            "reps=?, lapses=?, changed=? WHERE id=?",
-            (today.isoformat(), due, ivl, ease, reps, lapses, stamp, cid))
+            "UPDATE cards SET state=?, introduced=COALESCE(introduced, ?), due=?, interval_days=?, reps=?, "
+            "lapses=?, stability=?, difficulty=?, note=?, changed=? WHERE id=?",
+            (state, today.isoformat(), due, ivl, reps, lapses, s1, d1, note, stamp, cid))
         cur = conn.execute(
             "INSERT INTO card_reviews(card, at, grade, interval_before, interval_after, before, took_ms, kind) "
             "VALUES (?,?,?,?,?,?,?, 'grade')",
             (cid, stamp, g, img["interval_days"], ivl, json.dumps(img), took_ms))
-    return Graded(cid, g, ivl, due, g == 1, stamp, cur.lastrowid)
+    return Graded(cid, g, ivl, due, g == 1 and not leech, stamp, cur.lastrowid, leech)
 
 
 def _act(conn: sqlite3.Connection, cid: int, kind: str, sets: dict, seen: str | None, now: datetime | None) -> str:
@@ -290,7 +399,7 @@ def edit(conn: sqlite3.Connection, cid: int, prompt: str | None = None, answer: 
     fields = list(sets)
     if back:
         sets.update(state="new", introduced=None, due=None, interval_days=0, ease=EASE_START, reps=0, lapses=0,
-                    note=None)
+                    note=None, stability=None, difficulty=None)
     _act(conn, cid, "edit", sets, seen, now)
     return f"card:{cid} edited ({', '.join(fields)})" + (": rewritten, back in Review as a new card" if back else "")
 
@@ -305,6 +414,9 @@ def undo(conn: sqlite3.Connection, cid: int | None = None) -> str:
         raise ReviewError("nothing to undo")
     rid, card, kind, g, before = row
     img = json.loads(before)
+    # An image from before R-D7 has no FSRS memory: clear it, and `_memory` replays what is left.
+    img.setdefault("stability", None)
+    img.setdefault("difficulty", None)
     cols = ", ".join(f"{k}=?" for k in img)
     with conn:
         conn.execute(f"UPDATE cards SET {cols} WHERE id=?", (*img.values(), card))
@@ -444,6 +556,11 @@ def export(conn: sqlite3.Connection, today: date | None = None) -> dict:
     """Queue and statistics in one answer: what the Review screen reads in one ssh call."""
     today = today or date.today()
     q = queue(conn, today)
+    cards = []
+    for c in q["due"] + q["new"]:
+        j = c.as_json()
+        j["next"] = {str(k): v for k, v in next_intervals(conn, c.id, today).items()}
+        cards.append(j)
     return {"today": q["today"], "relearn_gap": RELEARN_GAP,
-            "cards": [c.as_json() for c in q["due"] + q["new"]],
+            "cards": cards,
             "new_waiting": q["new_waiting"], "stats": stats(conn, today)}
